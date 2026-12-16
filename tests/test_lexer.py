@@ -89,6 +89,15 @@ class TestLexer(unittest.TestCase):
         self.assertFalse(result.has_errors)
         self.assertEqual(result.tokens[0].type, TokenType.KEYWORD_DECLARE)
 
+    def test_presentation_forms_normalize_to_standard_arabic_tokens(self) -> None:
+        normal = self.lexer.tokenize("عرف س\nس = 10\nانتهى")
+        shaped = self.lexer.tokenize("ﻋﺮﻑ ﺱ\nﺱ = 10\nﺍﻧﺘﻬﻰ")
+        self.assertFalse(shaped.has_errors)
+        self.assertEqual(
+            [(t.type, t.lexeme, t.value) for t in shaped.tokens],
+            [(t.type, t.lexeme, t.value) for t in normal.tokens],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

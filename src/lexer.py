@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Dict, List, Optional, Tuple
+import unicodedata
 
 from src.errors import LexicalError
 
@@ -82,7 +83,7 @@ class Lexer:
 
     def tokenize(self, source: str) -> LexerResult:
         """Tokenize multiline Arabic source code and collect any lexical errors."""
-        source = source.lstrip("\ufeff")
+        source = unicodedata.normalize("NFKC", source).lstrip("\ufeff")
         tokens: List[Token] = []
         errors: List[LexicalError] = []
 

@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+import unicodedata
 from pathlib import Path
 from typing import List, Optional
 
@@ -40,6 +41,11 @@ SAMPLE_PROGRAM = """عرف س
 اطبع س
 اطبع ص
 انتهى"""
+
+
+def normalize_user_input(text: str) -> str:
+    """Normalize raw user input (e.g. Arabic Presentation Forms) to standard Unicode."""
+    return unicodedata.normalize("NFKC", text).lstrip("\ufeff")
 
 
 def configure_utf8_io() -> None:
@@ -117,15 +123,16 @@ def render_compilation_report(
 
 def compile_file(file_path: str, compiler: ArabicCommandCompiler, *, show_tokens: bool = False) -> int:
     """Read an Arabic source file, compile and execute it, and print the report."""
-    path = Path(file_path)
+    normalized_path = normalize_user_input(file_path)
+    path = Path(normalized_path)
     if not path.is_file():
-        display_print(f"Error: File not found: {file_path}")
+        display_print(f"Error: File not found: {normalized_path}")
         return 1
 
     try:
-        source = path.read_text(encoding="utf-8-sig")
+        source = normalize_user_input(path.read_text(encoding="utf-8-sig"))
     except OSError as exc:
-        display_print(f"Error reading file '{file_path}': {exc}")
+        display_print(f"Error reading file '{normalized_path}': {exc}")
         return 1
 
     display_print(f"Source File: {path}")
@@ -145,7 +152,7 @@ def read_multiline_input() -> Optional[str]:
     lines: List[str] = []
     while True:
         try:
-            line = input(format_for_terminal("> ")).lstrip("\ufeff")
+            line = normalize_user_input(input(format_for_terminal("> ")))
         except EOFError:
             break
         except KeyboardInterrupt:
@@ -175,7 +182,9 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
         display_print("  5. Exit")
 
         try:
-            choice = input(format_for_terminal("\nSelect an option (1-5): ")).lstrip("\ufeff").strip()
+            choice = normalize_user_input(
+                input(format_for_terminal("\nSelect an option (1-5): "))
+            ).strip()
         except (EOFError, KeyboardInterrupt):
             display_print("\nExiting Arabic Command Compiler. Goodbye!")
             break
@@ -194,8 +203,7 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
         elif choice == "2":
             try:
                 file_path = (
-                    input(format_for_terminal("Enter file path: "))
-                    .lstrip("\ufeff")
+                    normalize_user_input(input(format_for_terminal("Enter file path: ")))
                     .strip()
                     .strip('"')
                     .strip("'")

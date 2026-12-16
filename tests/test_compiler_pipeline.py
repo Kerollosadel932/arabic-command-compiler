@@ -2,9 +2,10 @@
 
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.compiler import ArabicCommandCompiler
-from src.main import render_compilation_report
+from src.main import normalize_user_input, read_multiline_input, render_compilation_report
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +62,62 @@ class TestCompilerPipeline(unittest.TestCase):
         self.assertEqual(result.failed_phase, "Semantic Analysis")
         self.assertIsNone(result.ir_result)
         self.assertIsNone(result.execution_result)
+
+    def test_presentation_forms_and_normal_arabic_compile_identically(self) -> None:
+        normal_program = (
+            "عرف س\n"
+            "عرف ص\n"
+            "س = 10\n"
+            "ص = 20\n"
+            "اجمع س ص\n"
+            "اطبع س\n"
+            "اطبع ص\n"
+            "انتهى"
+        )
+        presentation_program = (
+            "ﻋﺮﻑ ﺱ\n"
+            "ﻋﺮﻑ ﺹ\n"
+            "ﺱ = 10\n"
+            "ﺹ = 20\n"
+            "ﺍﺟﻤﻊ ﺱ ﺹ\n"
+            "ﺍﻃﺒﻊ ﺱ\n"
+            "ﺍﻃﺒﻊ ﺹ\n"
+            "ﺍﻧﺘﻬﻰ"
+        )
+        res_normal = self.compiler.compile_and_run(normal_program)
+        res_pres = self.compiler.compile_and_run(presentation_program)
+
+        self.assertTrue(res_normal.success)
+        self.assertTrue(res_pres.success)
+        self.assertEqual(res_pres.ir_result.format_lines(), res_normal.ir_result.format_lines())
+        self.assertEqual(res_pres.execution_result.printed_values, [("س", 30), ("ص", 20)])
+        self.assertEqual(
+            res_pres.execution_result.printed_values,
+            res_normal.execution_result.printed_values,
+        )
+
+    def test_interactive_multiline_input_normalizes_presentation_forms(self) -> None:
+        fake_inputs = [
+            "ﻋﺮﻑ ﺱ",
+            "ﻋﺮﻑ ﺹ",
+            "ﺱ = 10",
+            "ﺹ = 20",
+            "ﺍﺟﻤﻊ ﺱ ﺹ",
+            "ﺍﻃﺒﻊ ﺱ",
+            "ﺍﻃﺒﻊ ﺹ",
+            "ﺍﻧﺘﻬﻰ",
+            "ﺗﺸﻐﻴﻞ",
+        ]
+        with patch("builtins.input", side_effect=fake_inputs):
+            source = read_multiline_input()
+
+        self.assertIsNotNone(source)
+        self.assertIn("عرف س", source)
+        self.assertEqual(normalize_user_input("ﺱ"), "س")
+
+        result = self.compiler.compile_and_run(source)
+        self.assertTrue(result.success)
+        self.assertEqual(result.execution_result.printed_values, [("س", 30), ("ص", 20)])
 
 
 if __name__ == "__main__":
