@@ -119,6 +119,28 @@ class TestCompilerPipeline(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertEqual(result.execution_result.printed_values, [("س", 30), ("ص", 20)])
 
+    def test_interactive_visual_presentation_copy_paste_normalizes_cleanly(self) -> None:
+        visual_inputs = [
+            "ﺱ ﻑﺮﻋ",
+            "ﺹ ﻑﺮﻋ",
+            "10 = ﺱ",
+            "20 = ﺹ",
+            "ﺹ ﺱ ﻊﻤﺟﺍ",
+            "ﺱ ﻊﺒﻃﺍ",
+            "ﺹ ﻊﺒﻃﺍ",
+            "ﻰﻬﺘﻧﺍ",
+            "ﻞﻴﻐﺸﺗ",
+        ]
+        with patch("builtins.input", side_effect=visual_inputs):
+            source = read_multiline_input()
+
+        self.assertIsNotNone(source)
+        result = self.compiler.compile_and_run(source)
+        self.assertTrue(result.success)
+        self.assertEqual(result.execution_result.printed_values, [("س", 30), ("ص", 20)])
+        # Ensure normal invalid assignment syntax is NOT altered
+        self.assertEqual(normalize_user_input("10 = س"), "10 = س")
+
 
 if __name__ == "__main__":
     unittest.main()
