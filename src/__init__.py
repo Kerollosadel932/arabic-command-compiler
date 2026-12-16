@@ -1,0 +1,1 @@
+"""Arabic Command Compiler package."""
