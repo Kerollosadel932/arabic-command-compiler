@@ -2,7 +2,6 @@
 
 import argparse
 import os
-import re
 import sys
 import unicodedata
 from pathlib import Path
@@ -14,7 +13,7 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.compiler import ArabicCommandCompiler, CompilationResult
-from src.display import BIDI_SUPPORT_AVAILABLE, display_print, format_for_terminal, get_display
+from src.display import display_print, format_for_terminal
 
 
 BANNER = """
@@ -44,65 +43,9 @@ SAMPLE_PROGRAM = """عرف س
 انتهى"""
 
 
-_VISUAL_ASSIGN_RE = re.compile(
-    r"^\s*-?[0-9\u0660-\u0669\u06F0-\u06F9]+\s*=\s*[\uFB50-\uFDFF\uFE70-\uFEFF]+\s*$"
-)
-
-
-def _presentation_form_kind(ch: str) -> Optional[str]:
-    """Return joining position kind for an Arabic Presentation Form character."""
-    if not (("\uFB50" <= ch <= "\uFDFF") or ("\uFE70" <= ch <= "\uFEFF")):
-        return None
-    name = unicodedata.name(ch, "")
-    for kind in ("ISOLATED", "INITIAL", "MEDIAL", "FINAL"):
-        if name.endswith(f"{kind} FORM"):
-            return kind
-    return None
-
-
-def _is_visual_presentation_line(line: str) -> bool:
-    """Return True if a line contains visually BiDi-reversed Presentation Forms."""
-    has_pres = False
-    kinds: List[Optional[str]] = []
-    for ch in line:
-        kind = _presentation_form_kind(ch)
-        if kind is not None:
-            has_pres = True
-        kinds.append(kind)
-
-    if not has_pres:
-        return False
-
-    if _VISUAL_ASSIGN_RE.match(line):
-        return True
-
-    total = len(kinds)
-    for idx, kind in enumerate(kinds):
-        if kind is None:
-            continue
-        prev_kind = kinds[idx - 1] if idx > 0 else None
-        next_kind = kinds[idx + 1] if idx + 1 < total else None
-        if kind in ("FINAL", "MEDIAL") and prev_kind not in ("INITIAL", "MEDIAL"):
-            return True
-        if kind in ("INITIAL", "MEDIAL") and next_kind not in ("MEDIAL", "FINAL"):
-            return True
-
-    return False
-
-
-def _normalize_line(line: str) -> str:
-    """Normalize a single input line (logical or visually copied Presentation Forms)."""
-    cleaned = line.lstrip("\ufeff")
-    if BIDI_SUPPORT_AVAILABLE and get_display is not None and _is_visual_presentation_line(cleaned):
-        cleaned = get_display(cleaned, base_dir="R")
-    return unicodedata.normalize("NFKC", cleaned).lstrip("\ufeff")
-
-
 def normalize_user_input(text: str) -> str:
-    """Normalize raw user input (including Presentation Forms) to logical Arabic Unicode."""
-    if not text:
-        return text
-    return "\n".join(_normalize_line(line) for line in text.split("\n"))
+    """Normalize raw user input (e.g. Arabic Presentation Forms) to standard Unicode."""
+    return unicodedata.normalize("NFKC", text).lstrip("\ufeff")
 
 
 def configure_utf8_io() -> None:
