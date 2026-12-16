@@ -129,6 +129,7 @@ arabic-command-compiler/
 ├── src/
 │   ├── __init__.py
 │   ├── main.py                # Console application (CLI + interactive menu)
+│   ├── display.py             # Terminal-only Arabic reshaping & BiDi display formatter
 │   ├── compiler.py            # End-to-end 5-phase pipeline coordinator
 │   ├── lexer.py               # Phase 1: Lexical Analyzer
 │   ├── parser.py              # Phase 2: Syntax Analyzer & AST nodes
@@ -144,6 +145,7 @@ arabic-command-compiler/
 │   ├── test_semantic.py
 │   ├── test_intermediate_code.py
 │   ├── test_interpreter.py
+│   ├── test_display.py
 │   └── test_compiler_pipeline.py
 ├── examples/
 │   ├── valid_program.txt
@@ -167,13 +169,15 @@ arabic-command-compiler/
    git clone https://github.com/Kerollosadel932/arabic-command-compiler.git
    cd arabic-command-compiler
    ```
-3. *(Optional)* Create and activate a virtual environment. No third-party packages are required (`requirements.txt` uses only the Python standard library):
+3. *(Recommended)* Create and activate a virtual environment, then install dependencies (`arabic-reshaper` and `python-bidi` for proper Arabic shaping and RTL display in Windows PowerShell 5.1):
    ```bash
    python -m venv .venv
    # Windows PowerShell:
    .venv\Scripts\Activate.ps1
    # Linux / macOS:
    source .venv/bin/activate
+
+   pip install -r requirements.txt
    ```
 
 ---
@@ -300,6 +304,7 @@ python -m unittest discover -s tests -v
 
 ## 12. Technologies Used
 
-- **Python 3** (Standard Library only: `dataclasses`, `enum`, `argparse`, `pathlib`, `typing`, `unittest`)
+- **Python 3** (Standard Library: `dataclasses`, `enum`, `argparse`, `pathlib`, `typing`, `unittest`)
+- **`arabic-reshaper` & `python-bidi`** for terminal-layer Arabic contextual shaping and RTL display in Windows PowerShell 5.1
 - **UTF-8 Text Processing** for Arabic source files and console I/O
 - **Git** for version control

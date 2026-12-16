@@ -12,6 +12,7 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.compiler import ArabicCommandCompiler, CompilationResult
+from src.display import display_print, format_for_terminal
 
 
 BANNER = """
@@ -118,35 +119,37 @@ def compile_file(file_path: str, compiler: ArabicCommandCompiler, *, show_tokens
     """Read an Arabic source file, compile and execute it, and print the report."""
     path = Path(file_path)
     if not path.is_file():
-        print(f"Error: File not found: {file_path}")
+        display_print(f"Error: File not found: {file_path}")
         return 1
 
     try:
         source = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
-        print(f"Error reading file '{file_path}': {exc}")
+        display_print(f"Error reading file '{file_path}': {exc}")
         return 1
 
-    print(f"Source File: {path}")
-    print("-" * 64)
-    print(source.rstrip())
-    print("-" * 64)
+    display_print(f"Source File: {path}")
+    display_print("-" * 64)
+    display_print(source.rstrip())
+    display_print("-" * 64)
     result = compiler.compile_and_run(source)
-    print(render_compilation_report(result, show_tokens=show_tokens))
+    display_print(render_compilation_report(result, show_tokens=show_tokens))
     return 0 if result.success else 1
 
 
 def read_multiline_input() -> Optional[str]:
     """Prompt the user to enter multiline Arabic commands."""
-    print("\nEnter Arabic commands (type 'run' or 'تشغيل' on a new line to execute, 'cancel' to abort):")
+    display_print(
+        "\nEnter Arabic commands (type 'run' or 'تشغيل' on a new line to execute, 'cancel' to abort):"
+    )
     lines: List[str] = []
     while True:
         try:
-            line = input("> ").lstrip("\ufeff")
+            line = input(format_for_terminal("> ")).lstrip("\ufeff")
         except EOFError:
             break
         except KeyboardInterrupt:
-            print("\nInput cancelled.")
+            display_print("\nInput cancelled.")
             return None
 
         stripped = line.strip()
@@ -161,20 +164,20 @@ def read_multiline_input() -> Optional[str]:
 
 def run_interactive(compiler: ArabicCommandCompiler) -> None:
     """Run the interactive console menu loop."""
-    print(BANNER)
+    display_print(BANNER)
 
     while True:
-        print("\nMain Menu:")
-        print("  1. Enter multiline Arabic program")
-        print("  2. Load and run program from a file")
-        print("  3. Run built-in sample program")
-        print("  4. Show supported Arabic commands")
-        print("  5. Exit")
+        display_print("\nMain Menu:")
+        display_print("  1. Enter multiline Arabic program")
+        display_print("  2. Load and run program from a file")
+        display_print("  3. Run built-in sample program")
+        display_print("  4. Show supported Arabic commands")
+        display_print("  5. Exit")
 
         try:
-            choice = input("\nSelect an option (1-5): ").lstrip("\ufeff").strip()
+            choice = input(format_for_terminal("\nSelect an option (1-5): ")).lstrip("\ufeff").strip()
         except (EOFError, KeyboardInterrupt):
-            print("\nExiting Arabic Command Compiler. Goodbye!")
+            display_print("\nExiting Arabic Command Compiler. Goodbye!")
             break
 
         if choice == "1":
@@ -182,39 +185,45 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
             if source is None:
                 continue
             if not source.strip():
-                print("No source code entered.")
+                display_print("No source code entered.")
                 continue
-            print()
+            display_print()
             result = compiler.compile_and_run(source)
-            print(render_compilation_report(result))
+            display_print(render_compilation_report(result))
 
         elif choice == "2":
             try:
-                file_path = input("Enter file path: ").lstrip("\ufeff").strip().strip('"').strip("'")
+                file_path = (
+                    input(format_for_terminal("Enter file path: "))
+                    .lstrip("\ufeff")
+                    .strip()
+                    .strip('"')
+                    .strip("'")
+                )
             except (EOFError, KeyboardInterrupt):
                 continue
             if not file_path:
-                print("No file path provided.")
+                display_print("No file path provided.")
                 continue
-            print()
+            display_print()
             compile_file(os.path.expanduser(file_path), compiler)
 
         elif choice == "3":
-            print("\n--- Sample Program ---")
-            print(SAMPLE_PROGRAM)
-            print("----------------------\n")
+            display_print("\n--- Sample Program ---")
+            display_print(SAMPLE_PROGRAM)
+            display_print("----------------------\n")
             result = compiler.compile_and_run(SAMPLE_PROGRAM)
-            print(render_compilation_report(result))
+            display_print(render_compilation_report(result))
 
         elif choice == "4":
-            print(f"\n{COMMANDS_HELP}")
+            display_print(f"\n{COMMANDS_HELP}")
 
         elif choice == "5":
-            print("Exiting Arabic Command Compiler. Goodbye!")
+            display_print("Exiting Arabic Command Compiler. Goodbye!")
             break
 
         else:
-            print("Invalid selection. Please choose a number from 1 to 5.")
+            display_print("Invalid selection. Please choose a number from 1 to 5.")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -242,7 +251,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     compiler = ArabicCommandCompiler()
 
     if args.file:
-        print(BANNER)
+        display_print(BANNER)
         return compile_file(args.file, compiler, show_tokens=args.tokens)
 
     run_interactive(compiler)
