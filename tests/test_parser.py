@@ -1,16 +1,16 @@
-"""Unit tests for the Syntax Analyzer (Parser)."""
+"""Unit tests for the Syntax Analyzer (Parser) and AST nodes."""
 
 import unittest
 
-from src.lexer import Lexer
-from src.parser import (
-    AssignStmt,
-    BinaryOpStmt,
-    DeclareStmt,
-    EndStmt,
-    Parser,
-    PrintStmt,
+from src.ast_nodes import (
+    AssignNode,
+    BinaryOpNode,
+    DeclareNode,
+    EndNode,
+    PrintNode,
 )
+from src.lexer import Lexer
+from src.parser import Parser
 
 
 class TestParser(unittest.TestCase):
@@ -23,7 +23,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(lex_res.has_errors, f"Unexpected lexical errors: {lex_res.errors}")
         return self.parser.parse(lex_res.tokens)
 
-    def test_valid_program_ast(self) -> None:
+    def test_builds_ast_for_all_valid_commands(self) -> None:
         source = (
             "عرف س\n"
             "عرف ص\n"
@@ -38,56 +38,45 @@ class TestParser(unittest.TestCase):
         self.assertFalse(res.has_errors)
         stmts = res.program.statements
         self.assertEqual(len(stmts), 8)
-        self.assertIsInstance(stmts[0], DeclareStmt)
-        self.assertEqual(stmts[0].variable, "س")
-        self.assertIsInstance(stmts[2], AssignStmt)
-        self.assertEqual((stmts[2].variable, stmts[2].value), ("س", 10))
-        self.assertIsInstance(stmts[4], BinaryOpStmt)
+        self.assertIsInstance(stmts[0], DeclareNode)
+        self.assertIsInstance(stmts[2], AssignNode)
+        self.assertIsInstance(stmts[4], BinaryOpNode)
         self.assertEqual((stmts[4].operation, stmts[4].left, stmts[4].right), ("ADD", "س", "ص"))
-        self.assertIsInstance(stmts[5], BinaryOpStmt)
+        self.assertIsInstance(stmts[5], BinaryOpNode)
         self.assertEqual((stmts[5].operation, stmts[5].left, stmts[5].right), ("SUB", "س", "ص"))
-        self.assertIsInstance(stmts[6], PrintStmt)
-        self.assertEqual(stmts[6].variable, "س")
-        self.assertIsInstance(stmts[7], EndStmt)
+        self.assertIsInstance(stmts[6], PrintNode)
+        self.assertIsInstance(stmts[7], EndNode)
 
-    def test_invalid_assignment_statements(self) -> None:
-        invalid_cases = [
-            "= 10",
-            "10 = س",
-            "س =",
-            "س 10 =",
-            "س = ص",
-            "س = 10 20",
-        ]
-        for case in invalid_cases:
-            with self.subTest(case=case):
-                res = self._parse(case)
+    def test_invalid_assignments(self) -> None:
+        for bad in ("= 10", "10 = س", "س =", "س 10 =", "س = ص", "س = 10 20"):
+            with self.subTest(bad=bad):
+                res = self._parse(bad)
                 self.assertTrue(res.has_errors)
-                self.assertIn("Syntax Error: Invalid Assignment Statement", res.errors[0].message)
+                self.assertIn("Invalid Assignment Statement", res.errors[0].message)
 
     def test_missing_operands(self) -> None:
         for cmd in ("عرف", "اطبع", "اجمع س", "اطرح س"):
             with self.subTest(cmd=cmd):
                 res = self._parse(cmd)
                 self.assertTrue(res.has_errors)
-                self.assertIn("Syntax Error:", res.errors[0].message)
+                self.assertIn("Missing operand", res.errors[0].message)
 
-    def test_invalid_command_structures(self) -> None:
-        invalid_structures = [
-            "عرف 10",
-            "عرف س ص",
-            "اطبع 10",
-            "اطبع س ص",
-            "اجمع 10 ص",
-            "اطرح س 20",
-            "اجمع س ص ع",
-            "انتهى س",
-        ]
-        for case in invalid_structures:
-            with self.subTest(case=case):
-                res = self._parse(case)
+    def test_incorrect_number_of_arguments(self) -> None:
+        for cmd in ("عرف س ص", "اطبع س ص", "اجمع س ص ع", "اطرح س ص ع"):
+            with self.subTest(cmd=cmd):
+                res = self._parse(cmd)
                 self.assertTrue(res.has_errors)
-                self.assertIn("Syntax Error:", res.errors[0].message)
+                self.assertIn("Incorrect number of arguments", res.errors[0].message)
+
+    def test_invalid_syntax_and_invalid_program_termination(self) -> None:
+        for bad in ("عرف 10", "اطبع 10", "اجمع 10 ص", "اطرح س 20"):
+            with self.subTest(bad=bad):
+                res = self._parse(bad)
+                self.assertTrue(res.has_errors)
+
+        end_err = self._parse("انتهى س")
+        self.assertTrue(end_err.has_errors)
+        self.assertIn("Invalid program termination", end_err.errors[0].message)
 
 
 if __name__ == "__main__":

@@ -1,211 +1,134 @@
 # Arabic Command Compiler
 
-A modular, five-phase compiler and interpreter written in Python 3 for a simplified Arabic command language. Developed as an academic project for **System Programming (CS321)** at the **Arab Academy for Science, Technology & Maritime Transport (AASTMT)**, Third Year (Computer Science Department).
+A clean, modular Python 3.12 compiler and interpreter for a simplified Arabic command language, built for **System Programming (CS321)** at the **Arab Academy for Science, Technology & Maritime Transport (AASTMT)**.
 
 ---
 
-## 1. Project Introduction
+## 1. Project Idea and Objectives
 
-The **Arabic Command Compiler** reads programs written in Arabic commands, validates their lexical tokens, syntactic grammar, and semantic rules, translates valid programs into assembly-style intermediate code, and executes them with a built-in interpreter.
+The **Arabic Command Compiler** reads programs written with Arabic commands, validates lexical tokens, syntax grammar, and semantic rules, generates assembly-style intermediate code, and executes valid programs through a dedicated interpreter.
 
-The application supports full UTF-8 Arabic text in both interactive multiline console mode and batch file-execution mode.
-
----
-
-## 2. Project Objectives
-
-- Implement all core compiler phases with clear separation of concerns:
-  1. **Lexical Analysis**
-  2. **Syntax Analysis (Parsing)**
-  3. **Semantic Analysis & Symbol Table Management**
-  4. **Intermediate Code Generation**
-  5. **Interpretation / Execution**
-- Detect and report **Lexical**, **Syntax**, and **Semantic** errors with exact line numbers and clear diagnostic messages.
-- Provide a clean, dependency-free Python 3 codebase suitable for academic inspection and extension.
+**Core Objectives:**
+- Implement a clean, textbook five-phase compiler pipeline with strict separation of concerns.
+- Keep all compiler phases strictly in logical UTF-8 Unicode without mixing terminal presentation into compiler logic.
+- Detect and report clear, line-accurate Lexical, Syntax, and Semantic errors.
+- Support both interactive console usage and reliable UTF-8 `.txt` source file execution.
 
 ---
 
-## 3. Supported Arabic Commands
+## 2. Supported Arabic Commands
 
 | Arabic Command | Example | Meaning | Execution Behavior |
 |---|---|---|---|
-| `عرف <var>` | `عرف س` | Declare a variable | Registers `<var>` in the symbol table as uninitialized |
-| `<var> = <int>` | `س = 10` | Assign an integer value | Stores integer literal `<int>` in `<var>` and marks it initialized |
-| `اجمع <v1> <v2>` | `اجمع س ص` | Add two variables | Computes `v1 + v2`, stores result in `v1`, and displays the result |
-| `اطرح <v1> <v2>` | `اطرح س ص` | Subtract two variables | Computes `v1 - v2`, stores result in `v1`, and displays the result |
-| `اطبع <var>` | `اطبع س` | Print a variable | Prints `<var>`'s current integer value |
-| `انتهى` | `انتهى` | End the program | Halts interpretation immediately |
-
-### Language Grammar (EBNF)
-
-```ebnf
-program      ::= { statement NEWLINE } EOF
-statement    ::= declare_stmt
-               | assign_stmt
-               | add_stmt
-               | sub_stmt
-               | print_stmt
-               | end_stmt
-
-declare_stmt ::= "عرف" IDENTIFIER
-assign_stmt  ::= IDENTIFIER "=" NUMBER
-add_stmt     ::= "اجمع" IDENTIFIER IDENTIFIER
-sub_stmt     ::= "اطرح" IDENTIFIER IDENTIFIER
-print_stmt   ::= "اطبع" IDENTIFIER
-end_stmt     ::= "انتهى"
-```
-
-- Blank lines and `#` single-line comments are ignored while preserving accurate 1-based line numbers.
-- Integer literals support standard ASCII digits (`0-9`), negative integers (`-5`), and Arabic-Indic digits (`٠-٩`).
+| `عرف <var>` | `عرف س` | Declare variable | Registers `<var>` in the symbol table as uninitialized |
+| `<var> = <int>` | `س = 10` | Assign value | Assigns integer `<int>` to `<var>` and marks it initialized |
+| `اجمع <v1> <v2>` | `اجمع س ص` | Add two variables | Computes `v1 + v2` and stores the result in `v1` |
+| `اطرح <v1> <v2>` | `اطرح س ص` | Subtract two variables | Computes `v1 - v2` and stores the result in `v1` |
+| `اطبع <var>` | `اطبع س` | Print variable | Prints the current integer value of `<var>` |
+| `انتهى` | `انتهى` | End program | Halts execution immediately |
 
 ---
 
-## 4. Compiler Architecture
+## 3. Compiler Architecture and Execution Pipeline
 
 ```mermaid
 flowchart TD
-    A["Source Code (Arabic Commands)"] --> B["Phase 1: Lexical Analyzer (lexer.py)"]
+    A["Source Code (Logical UTF-8 Arabic)"] --> B["1. Lexer (lexer.py)"]
     B -->|Lexical Errors| E["Error Reporter (errors.py)"]
-    B -->|Token Stream| C["Phase 2: Syntax Analyzer / Parser (parser.py)"]
+    B -->|Token Stream| C["2. Parser (parser.py)"]
     C -->|Syntax Errors| E
-    C -->|AST Program| D["Phase 3: Semantic Analyzer (semantic_analyzer.py)"]
-    D <-->|Lookup / Register| ST["Symbol Table (symbol_table.py)"]
+    C -->|AST Program| D["3. Semantic Analyzer (semantic_analyzer.py)"]
+    D <-->|Lookup / Update| ST["Symbol Table (symbol_table.py)"]
     D -->|Semantic Errors| E
-    D -->|Validated AST| F["Phase 4: Intermediate Code Generator (intermediate_code.py)"]
-    F -->|IR Instructions| G["Phase 5: Interpreter / Execution Engine (interpreter.py)"]
-    F -->|Display IR| H["Console Output (main.py)"]
-    G -->|Runtime Results & Symbol Table| H
+    D -->|Validated AST| F["4. Intermediate Code Generator (intermediate_code.py)"]
+    F -->|DECLARE, MOV, ADD, SUB, PRINT, END| G["5. Interpreter (interpreter.py)"]
+    F --> H["Terminal Formatter (display.py)"]
+    G --> H
 ```
 
----
-
-## 5. Explanation of Each Compiler Phase
-
-### Phase 1: Lexical Analysis (`src/lexer.py`)
-Scans the UTF-8 Arabic source line by line and converts characters into typed `Token` objects (`KEYWORD_DECLARE`, `KEYWORD_ADD`, `KEYWORD_SUB`, `KEYWORD_PRINT`, `KEYWORD_END`, `IDENTIFIER`, `NUMBER`, `ASSIGN`, `NEWLINE`, `EOF`).
-- Rejects unexpected characters and malformed numeric literals (e.g., floats like `10.5` or `10س`).
-- Detects unknown command words at the start of non-assignment lines (e.g., `اقسم س ص` -> `Lexical Error: Unknown Command 'اقسم'`).
-
-### Phase 2: Syntax Analysis (`src/parser.py`)
-Groups tokens by statement line and validates each command against the language grammar, constructing strongly typed AST nodes (`DeclareStmt`, `AssignStmt`, `BinaryOpStmt`, `PrintStmt`, `EndStmt`).
-- Reports malformed assignments (e.g., `= 10`, `10 = س`, `س =`, `س 10 =`, `س = ص`) as `Syntax Error: Invalid Assignment Statement`.
-- Reports missing or extra operands and invalid token types per command.
-
-### Phase 3: Semantic Analysis & Symbol Table (`src/semantic_analyzer.py`, `src/symbol_table.py`)
-Walks the AST while maintaining a `SymbolTable` (`SymbolEntry` records storing `name`, `declared_line`, `initialized`, and `value`).
-- Rejects duplicate variable declarations.
-- Rejects assignments, arithmetic operations, and `اطبع` calls referencing undeclared variables (e.g., `Semantic Error: Variable ع is not declared.`).
-- Rejects reading uninitialized variables before a value has been assigned.
-
-### Phase 4: Intermediate Code Generation (`src/intermediate_code.py`)
-Translates the validated AST into readable, assembly-like `IRInstruction` objects (stopping once `انتهى` / `END` is reached so unreachable trailing commands are not emitted):
-
-| Arabic Command | Intermediate Code |
-|---|---|
-| `عرف س` | `DECLARE S` |
-| `عرف ص` | `DECLARE SAD` |
-| `س = 10` | `MOV S, 10` |
-| `ص = 20` | `MOV SAD, 20` |
-| `اجمع س ص` | `ADD S, SAD` |
-| `اطرح س ص` | `SUB S, SAD` |
-| `اطبع س` | `PRINT S` |
-| `انتهى` | `END` |
-
-#### Consistent Internal Variable Mapping Convention
-The assignment specification's example inconsistently mapped `س -> S` and `ص -> P`. To eliminate ambiguity and collisions across the full Arabic alphabet, `VariableMapper` uses a deterministic phonetic transliteration table (`ARABIC_CHAR_MAP`, where e.g. `س -> S`, `ص -> SAD`, `ع -> AIN`) plus automatic uniqueness suffixes (`_2`, `_3`, ...) if two distinct identifiers transliterate to the same base symbol. Every variable maps consistently across `DECLARE`, `MOV`, `ADD`, `SUB`, and `PRINT`.
-
-### Phase 5: Interpretation / Execution Engine (`src/interpreter.py`)
-Executes the validated program sequentially using a runtime `SymbolTable`:
-- `اجمع س ص` and `اطرح س ص` follow destination-first accumulator semantics (`ADD S, SAD` updates `س = س + ص`; `SUB S, SAD` updates `س = س - ص`) and display the calculated result.
-- `اطبع س` outputs the variable's current value.
-- `انتهى` stops execution immediately; any instructions after `انتهى` are not executed.
+- **Phase 1 — Lexer (`src/lexer.py`):** Scans source code without altering the raw source string, recognizes Arabic commands (both standard Unicode and Presentation Forms via per-token `NFKC`), identifiers, integers (ASCII & Arabic-Indic), and `=`.
+- **Phase 2 — Parser & AST (`src/parser.py`, `src/ast_nodes.py`):** Validates line grammar and constructs typed AST nodes (`DeclareNode`, `AssignNode`, `BinaryOpNode`, `PrintNode`, `EndNode`).
+- **Phase 3 — Symbol Table & Semantic Analyzer (`src/symbol_table.py`, `src/semantic_analyzer.py`):** Prevents duplicate declarations, undeclared variable usage, and uninitialized reads.
+- **Phase 4 — Intermediate Code Generator (`src/intermediate_code.py`):** Emits `DECLARE`, `MOV`, `ADD`, `SUB`, `PRINT`, and `END` using a deterministic, collision-free `VariableMapper` (`س -> S`, `ص -> SAD`, etc.), stopping at `END`.
+- **Phase 5 — Interpreter (`src/interpreter.py`):** Executes the AST sequentially with destination-first arithmetic (`س = س + ص`, `س = س - ص`) and stops at `انتهى`.
 
 ---
 
-## 6. Project Folder Structure
+## 4. Project Structure
 
 ```text
 arabic-command-compiler/
 ├── src/
 │   ├── __init__.py
-│   ├── main.py                # Console application (CLI + interactive menu)
-│   ├── display.py             # Terminal-only Arabic reshaping & BiDi display formatter
-│   ├── compiler.py            # End-to-end 5-phase pipeline coordinator
-│   ├── lexer.py               # Phase 1: Lexical Analyzer
-│   ├── parser.py              # Phase 2: Syntax Analyzer & AST nodes
-│   ├── semantic_analyzer.py   # Phase 3: Semantic Analyzer
-│   ├── symbol_table.py        # Symbol Table data structure
-│   ├── intermediate_code.py   # Phase 4: Intermediate Code Generator & VariableMapper
-│   ├── interpreter.py         # Phase 5: Interpreter / Execution Engine
-│   └── errors.py              # Lexical, Syntax, Semantic, and Runtime error classes
+│   ├── ast_nodes.py
+│   ├── compiler.py
+│   ├── display.py
+│   ├── errors.py
+│   ├── intermediate_code.py
+│   ├── interpreter.py
+│   ├── lexer.py
+│   ├── main.py
+│   ├── parser.py
+│   ├── semantic_analyzer.py
+│   └── symbol_table.py
 ├── tests/
 │   ├── __init__.py
-│   ├── test_lexer.py
-│   ├── test_parser.py
-│   ├── test_semantic.py
+│   ├── test_compiler.py
+│   ├── test_display.py
 │   ├── test_intermediate_code.py
 │   ├── test_interpreter.py
-│   ├── test_display.py
-│   └── test_compiler_pipeline.py
+│   ├── test_lexer.py
+│   ├── test_parser.py
+│   └── test_semantic.py
 ├── examples/
 │   ├── valid_program.txt
 │   └── invalid_program.txt
-├── README.md
-├── requirements.txt
 ├── .gitignore
-└── LICENSE
+├── LICENSE
+├── README.md
+└── requirements.txt
 ```
 
 ---
 
-## 7. Installation Instructions
+## 5. Installation
 
-1. Ensure **Python 3.10+** is installed:
-   ```bash
-   python --version
+1. Ensure **Python 3.12** is installed:
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" --version
    ```
-2. Clone the repository:
-   ```bash
-   git clone https://github.com/Kerollosadel932/arabic-command-compiler.git
+2. Clone or open the repository directory:
+   ```powershell
    cd arabic-command-compiler
    ```
-3. *(Recommended)* Create and activate a virtual environment, then install dependencies (`arabic-reshaper` and `python-bidi` for proper Arabic shaping and RTL display in Windows PowerShell 5.1):
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .venv\Scripts\Activate.ps1
-   # Linux / macOS:
-   source .venv/bin/activate
-
-   pip install -r requirements.txt
-   ```
+3. No mandatory third-party packages are required; the entire compiler and test suite run using only the Python 3.12 standard library.
 
 ---
 
-## 8. How to Run the Application
+## 6. How to Run the Compiler
 
-### Interactive Console Mode
-```bash
-python src/main.py
+Launch interactive console mode:
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" src/main.py
 ```
-From the menu you can:
-1. Enter multiline Arabic commands interactively (finish input with `run` or `تشغيل`).
-2. Load and run any `.txt` file.
-3. Run the built-in sample program.
-4. View the command reference.
 
-### Run a Program File Directly
-```bash
-python src/main.py examples/valid_program.txt
-```
-Include `--tokens` to also inspect the lexical token stream:
-```bash
-python src/main.py examples/valid_program.txt --tokens
+Optional flags:
+- `--tokens`: Print lexical tokens when running a file.
+- `--require-end`: Require every program to contain `انتهى`.
+- `--legacy-bidi`: Optional opt-in shaping/BiDi formatting for legacy non-BiDi consoles (requires optional `arabic-reshaper` and `python-bidi`).
+
+---
+
+## 7. How to Execute a Source File
+
+Running a UTF-8 `.txt` file is the most reliable workflow across all Windows consoles:
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" src/main.py examples/valid_program.txt
 ```
 
 ---
 
-## 9. Example Programs and Expected Outputs
+## 8. Example Programs
 
 ### Valid Program (`examples/valid_program.txt`)
 
@@ -218,11 +141,10 @@ python src/main.py examples/valid_program.txt --tokens
 ص = 20
 اجمع س ص
 اطبع س
-اطبع ص
 انتهى
 ```
 
-**Expected Output:**
+**Output:**
 ```text
 --- Compilation Status ---
   All analysis phases passed successfully.
@@ -234,15 +156,14 @@ python src/main.py examples/valid_program.txt --tokens
   04: MOV SAD, 20
   05: ADD S, SAD
   06: PRINT S
-  07: PRINT SAD
-  08: END
+  07: END
   Variable Mapping: س -> S, ص -> SAD
 
---- Execution Results ---
-  [ADD] س + ص = 30 (stored in س)
-  س = 30
-  ص = 20
-  Program ended (انتهى).
+--- Execution Output ---
+  30
+
+--- Arithmetic Trace ---
+  ADD: س = 10 + 20 = 30
 
 --- Symbol Table (Final State) ---
   س | declared_line=2 | initialized=True | value=30
@@ -251,60 +172,50 @@ python src/main.py examples/valid_program.txt --tokens
 
 ---
 
-## 10. Error-Handling Examples
+## 9. Error Handling
 
-### 1. Lexical Error (Unknown Command)
-**Input:**
-```text
-اقسم س ص
-```
-**Output:**
-```text
---- Compilation Failed (Lexical Analysis) ---
-  [Line 1, Col 1] Lexical Error: Unknown Command 'اقسم'
-```
+The compiler stops before code generation or execution if any error is detected and reports exact line numbers:
 
-### 2. Syntax Error (Invalid Assignment Statement)
-**Input:**
-```text
-س 10=
-```
-**Output:**
-```text
---- Compilation Failed (Syntax Analysis) ---
-  [Line 1, Col 1] Syntax Error: Invalid Assignment Statement (expected '<variable> = <integer>')
-```
+| Error Category | Example Input | Error Message |
+|---|---|---|
+| Unknown command | `اقسم س ص` | `[Line 1, Col 1] Lexical Error: Unknown Command 'اقسم'` |
+| Undeclared variable | `اطبع ع` | `[Line 1] Semantic Error: Variable ع is not declared.` |
+| Invalid assignment | `س 10=` | `[Line 1, Col 1] Syntax Error: Invalid Assignment Statement (expected '<variable> = <integer>')` |
+| Missing operand | `اجمع س` | `[Line 1, Col 1] Syntax Error: Missing operands; 'اجمع' requires two variables` |
+| Wrong argument count | `عرف س ص` | `[Line 1, Col 7] Syntax Error: Incorrect number of arguments for 'عرف'; unexpected 'ص'` |
+| Invalid syntax | `عرف 10` | `[Line 1, Col 5] Syntax Error: Expected variable name after 'عرف', got '10'` |
+| Invalid termination | `انتهى س` | `[Line 1, Col 7] Syntax Error: Invalid program termination; 'انتهى' takes no arguments (unexpected 'س')` |
 
-### 3. Semantic Error (Undeclared Variable)
-**Input (`examples/invalid_program.txt`):**
-```text
-# برنامج يحتوي على أخطاء لاختبار المترجم
-عرف س
-س = 10
-اطبع ع
-انتهى
-```
-**Output:**
-```text
---- Compilation Failed (Semantic Analysis) ---
-  [Line 4] Semantic Error: Variable ع is not declared.
+---
+
+## 10. Dependencies
+
+- **Runtime & Tests:** Python 3.12 Standard Library only (zero mandatory external dependencies).
+- **Optional Display Extras:** `arabic-reshaper` and `python-bidi` are **not** required and are only used if you explicitly pass `--legacy-bidi`.
+
+---
+
+## 11. Testing Instructions
+
+Run the complete `unittest` suite using Python 3.12:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m unittest discover -s tests -v
 ```
 
 ---
 
-## 11. How to Run Automated Tests
+## 12. Terminal Limitations and Recommended Configuration
 
-Run the entire `unittest` suite from the repository root:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
----
-
-## 12. Technologies Used
-
-- **Python 3** (Standard Library: `dataclasses`, `enum`, `argparse`, `pathlib`, `typing`, `unittest`)
-- **`arabic-reshaper` & `python-bidi`** for terminal-layer Arabic contextual shaping and RTL display in Windows PowerShell 5.1
-- **UTF-8 Text Processing** for Arabic source files and console I/O
-- **Git** for version control
+- **Recommended Terminals (Full Native Arabic Support):**
+  - **Windows Terminal** (`wt.exe`)
+  - **VS Code Integrated Terminal**
+  Both terminals natively render logical UTF-8 Arabic connected and right-to-left without needing external shaping libraries.
+- **Classic Windows PowerShell 5.1 (`conhost.exe`):**
+  - Classic `conhost.exe` does not perform native Unicode BiDi reordering or Arabic glyph joining on console cells (`Consolas` font).
+  - **Compiler behavior remains 100% accurate:** keyboard input and UTF-8 `.txt` files pass exact logical Arabic to the Lexer and produce correct execution output (`30`).
+  - **Recommended practical fallback for PowerShell 5.1:** Write programs in a UTF-8 `.txt` editor (such as VS Code or Notepad) and run them via:
+    ```powershell
+    & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" src/main.py examples/valid_program.txt
+    ```
+    Or open PowerShell 5.1 inside **Windows Terminal**.

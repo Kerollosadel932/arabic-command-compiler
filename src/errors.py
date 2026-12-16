@@ -1,4 +1,4 @@
-"""Custom error types and formatting for the Arabic Command Compiler."""
+"""Compiler error definitions for the Arabic Command Compiler."""
 
 from dataclasses import dataclass
 from typing import Optional
@@ -6,7 +6,7 @@ from typing import Optional
 
 @dataclass(frozen=True)
 class CompilerError(Exception):
-    """Base error for all compiler phases."""
+    """Base error raised or collected by compiler phases."""
 
     message: str
     line: int
@@ -17,11 +17,11 @@ class CompilerError(Exception):
         super().__init__(self.format())
 
     def format(self) -> str:
-        """Return a human-readable error string including source location."""
-        location = f"Line {self.line}"
+        """Format error message with 1-based line and optional column."""
+        loc = f"Line {self.line}"
         if self.column is not None:
-            location += f", Col {self.column}"
-        return f"[{location}] {self.message}"
+            loc += f", Col {self.column}"
+        return f"[{loc}] {self.message}"
 
     def __str__(self) -> str:
         return self.format()
@@ -29,27 +29,27 @@ class CompilerError(Exception):
 
 @dataclass(frozen=True)
 class LexicalError(CompilerError):
-    """Raised or recorded during lexical analysis."""
+    """Error detected during lexical analysis."""
 
     phase: str = "Lexical"
 
 
 @dataclass(frozen=True)
-class CompilerSyntaxError(CompilerError):
-    """Raised or recorded during syntax analysis (parsing)."""
+class ParserSyntaxError(CompilerError):
+    """Error detected during syntax analysis."""
 
     phase: str = "Syntax"
 
 
 @dataclass(frozen=True)
 class SemanticError(CompilerError):
-    """Raised or recorded during semantic analysis."""
+    """Error detected during semantic analysis."""
 
     phase: str = "Semantic"
 
 
 @dataclass(frozen=True)
-class RuntimeExecutionError(CompilerError):
-    """Raised during interpretation if an invalid runtime state occurs."""
+class InterpreterError(CompilerError):
+    """Error detected during runtime interpretation."""
 
     phase: str = "Runtime"

@@ -13,7 +13,7 @@ from src.semantic_analyzer import SemanticAnalyzer, SemanticResult
 
 @dataclass
 class CompilationResult:
-    """Aggregates outputs and errors across all compiler phases."""
+    """Aggregates phase results and errors for a compilation run."""
 
     source: str
     lexer_result: Optional[LexerResult] = None
@@ -30,7 +30,7 @@ class CompilationResult:
 
 
 class ArabicCommandCompiler:
-    """Coordinates Lexical, Syntax, Semantic, IR Generation, and Execution phases."""
+    """Coordinates Lexer, Parser, SemanticAnalyzer, IRGenerator, and Interpreter."""
 
     def __init__(self) -> None:
         self.lexer = Lexer()
@@ -39,11 +39,12 @@ class ArabicCommandCompiler:
         self.ir_generator = IntermediateCodeGenerator()
         self.interpreter = Interpreter()
 
-    def compile_and_run(self, source: str) -> CompilationResult:
-        """Run the full 5-phase compiler pipeline on Arabic source code."""
+    def compile_and_run(
+        self, source: str, *, require_end: bool = False
+    ) -> CompilationResult:
+        """Run all compiler phases and return a CompilationResult."""
         result = CompilationResult(source=source)
 
-        # Phase 1: Lexical Analysis
         lex_res = self.lexer.tokenize(source)
         result.lexer_result = lex_res
         if lex_res.has_errors:
@@ -51,7 +52,6 @@ class ArabicCommandCompiler:
             result.failed_phase = "Lexical Analysis"
             return result
 
-        # Phase 2: Syntax Analysis
         parse_res = self.parser.parse(lex_res.tokens)
         result.parse_result = parse_res
         if parse_res.has_errors:
@@ -59,20 +59,15 @@ class ArabicCommandCompiler:
             result.failed_phase = "Syntax Analysis"
             return result
 
-        # Phase 3: Semantic Analysis
-        sem_res = self.semantic_analyzer.analyze(parse_res.program)
+        sem_res = self.semantic_analyzer.analyze(
+            parse_res.program, require_end=require_end
+        )
         result.semantic_result = sem_res
         if sem_res.has_errors:
             result.errors = list(sem_res.errors)
             result.failed_phase = "Semantic Analysis"
             return result
 
-        # Phase 4: Intermediate Code Generation
-        ir_res = self.ir_generator.generate(parse_res.program)
-        result.ir_result = ir_res
-
-        # Phase 5: Interpretation / Execution
-        exec_res = self.interpreter.execute(parse_res.program)
-        result.execution_result = exec_res
-
+        result.ir_result = self.ir_generator.generate(parse_res.program)
+        result.execution_result = self.interpreter.execute(parse_res.program)
         return result

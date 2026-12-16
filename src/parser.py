@@ -1,71 +1,27 @@
-"""Syntax Analyzer (Parser) and AST definitions for the Arabic Command Compiler."""
+"""Syntax Analyzer (Parser) for the Arabic Command Compiler."""
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple
 
-from src.errors import CompilerSyntaxError
+from src.ast_nodes import (
+    ASTNode,
+    AssignNode,
+    BinaryOpNode,
+    DeclareNode,
+    EndNode,
+    PrintNode,
+    Program,
+)
+from src.errors import ParserSyntaxError
 from src.lexer import Token, TokenType
-
-
-@dataclass(frozen=True)
-class DeclareStmt:
-    """AST node for variable declaration: عرف <var>."""
-
-    variable: str
-    line: int
-
-
-@dataclass(frozen=True)
-class AssignStmt:
-    """AST node for integer assignment: <var> = <int>."""
-
-    variable: str
-    value: int
-    line: int
-
-
-@dataclass(frozen=True)
-class BinaryOpStmt:
-    """AST node for two-variable arithmetic commands: اجمع/اطرح <var1> <var2>."""
-
-    operation: str  # "ADD" or "SUB"
-    command_lexeme: str
-    left: str
-    right: str
-    line: int
-
-
-@dataclass(frozen=True)
-class PrintStmt:
-    """AST node for print command: اطبع <var>."""
-
-    variable: str
-    line: int
-
-
-@dataclass(frozen=True)
-class EndStmt:
-    """AST node for program termination command: انتهى."""
-
-    line: int
-
-
-Statement = Union[DeclareStmt, AssignStmt, BinaryOpStmt, PrintStmt, EndStmt]
-
-
-@dataclass
-class Program:
-    """Root AST node containing parsed statements in source order."""
-
-    statements: List[Statement]
 
 
 @dataclass
 class ParseResult:
-    """Container for syntax analysis output."""
+    """Result of syntax analysis."""
 
     program: Program
-    errors: List[CompilerSyntaxError]
+    errors: List[ParserSyntaxError]
 
     @property
     def has_errors(self) -> bool:
@@ -79,25 +35,25 @@ _BINARY_OPS: Dict[TokenType, str] = {
 
 
 class Parser:
-    """Validates token grammar per statement line and builds an AST."""
+    """Validates grammar structure per line and builds an AST Program."""
 
     def parse(self, tokens: List[Token]) -> ParseResult:
-        """Parse a token stream into a Program AST and collect syntax errors."""
-        statements: List[Statement] = []
-        errors: List[CompilerSyntaxError] = []
+        """Parse token stream into an AST Program and collect syntax errors."""
+        statements: List[ASTNode] = []
+        errors: List[ParserSyntaxError] = []
 
         for line_tokens in self._split_lines(tokens):
-            stmt, error = self._parse_statement(line_tokens)
+            node, error = self._parse_line(line_tokens)
             if error is not None:
                 errors.append(error)
-            elif stmt is not None:
-                statements.append(stmt)
+            elif node is not None:
+                statements.append(node)
 
         return ParseResult(program=Program(statements=statements), errors=errors)
 
     @staticmethod
     def _split_lines(tokens: List[Token]) -> List[List[Token]]:
-        """Group tokens by statement line, excluding NEWLINE and EOF markers."""
+        """Group tokens by statement line, omitting NEWLINE and EOF markers."""
         lines: List[List[Token]] = []
         current: List[Token] = []
         for token in tokens:
@@ -113,106 +69,101 @@ class Parser:
             lines.append(current)
         return lines
 
-    def _parse_statement(
-        self, line_tokens: List[Token]
-    ) -> Tuple[Optional[Statement], Optional[CompilerSyntaxError]]:
-        """Parse a single line of tokens according to the language grammar."""
-        first = line_tokens[0]
+    def _parse_line(
+        self, tokens: List[Token]
+    ) -> Tuple[Optional[ASTNode], Optional[ParserSyntaxError]]:
+        """Dispatch a single line of tokens to its grammar rule."""
+        first = tokens[0]
 
         if first.type == TokenType.KEYWORD_DECLARE:
-            return self._parse_single_var_command(line_tokens, is_print=False)
-
+            return self._parse_single_var(tokens, is_print=False)
         if first.type == TokenType.KEYWORD_PRINT:
-            return self._parse_single_var_command(line_tokens, is_print=True)
-
+            return self._parse_single_var(tokens, is_print=True)
         if first.type in _BINARY_OPS:
-            return self._parse_binary_command(line_tokens)
-
+            return self._parse_binary(tokens)
         if first.type == TokenType.KEYWORD_END:
-            return self._parse_end_command(line_tokens)
-
-        # Any statement starting with IDENTIFIER, ASSIGN, or NUMBER is treated as an assignment attempt
+            return self._parse_end(tokens)
         if first.type in (TokenType.IDENTIFIER, TokenType.ASSIGN, TokenType.NUMBER):
-            return self._parse_assignment(line_tokens)
+            return self._parse_assignment(tokens)
 
-        return None, CompilerSyntaxError(
+        return None, ParserSyntaxError(
             f"Syntax Error: Unexpected token '{first.lexeme}'",
             line=first.line,
             column=first.column,
         )
 
     @staticmethod
-    def _parse_single_var_command(
-        line_tokens: List[Token], *, is_print: bool
-    ) -> Tuple[Optional[Statement], Optional[CompilerSyntaxError]]:
+    def _parse_single_var(
+        tokens: List[Token], *, is_print: bool
+    ) -> Tuple[Optional[ASTNode], Optional[ParserSyntaxError]]:
         """Parse 'عرف <var>' or 'اطبع <var>'."""
-        cmd = line_tokens[0]
-        action = "print" if is_print else "declaration"
-
-        if len(line_tokens) < 2:
-            return None, CompilerSyntaxError(
-                f"Syntax Error: Expected variable name after '{cmd.lexeme}'",
+        cmd = tokens[0]
+        if len(tokens) < 2:
+            return None, ParserSyntaxError(
+                f"Syntax Error: Missing operand; expected variable name after '{cmd.lexeme}'",
                 line=cmd.line,
                 column=cmd.column,
             )
 
-        operand = line_tokens[1]
+        operand = tokens[1]
         if operand.type != TokenType.IDENTIFIER:
-            return None, CompilerSyntaxError(
+            return None, ParserSyntaxError(
                 f"Syntax Error: Expected variable name after '{cmd.lexeme}', got '{operand.lexeme}'",
                 line=operand.line,
                 column=operand.column,
             )
 
-        if len(line_tokens) > 2:
-            extra = line_tokens[2]
-            return None, CompilerSyntaxError(
-                f"Syntax Error: Unexpected token '{extra.lexeme}' in {action} statement",
+        if len(tokens) > 2:
+            extra = tokens[2]
+            return None, ParserSyntaxError(
+                f"Syntax Error: Incorrect number of arguments for '{cmd.lexeme}'; "
+                f"unexpected '{extra.lexeme}'",
                 line=extra.line,
                 column=extra.column,
             )
 
-        stmt: Statement = (
-            PrintStmt(variable=operand.lexeme, line=cmd.line)
+        node: ASTNode = (
+            PrintNode(variable=operand.lexeme, line=cmd.line)
             if is_print
-            else DeclareStmt(variable=operand.lexeme, line=cmd.line)
+            else DeclareNode(variable=operand.lexeme, line=cmd.line)
         )
-        return stmt, None
+        return node, None
 
     @staticmethod
-    def _parse_binary_command(
-        line_tokens: List[Token],
-    ) -> Tuple[Optional[BinaryOpStmt], Optional[CompilerSyntaxError]]:
+    def _parse_binary(
+        tokens: List[Token],
+    ) -> Tuple[Optional[BinaryOpNode], Optional[ParserSyntaxError]]:
         """Parse 'اجمع <var1> <var2>' or 'اطرح <var1> <var2>'."""
-        cmd = line_tokens[0]
+        cmd = tokens[0]
         op = _BINARY_OPS[cmd.type]
 
-        if len(line_tokens) < 3:
-            return None, CompilerSyntaxError(
-                f"Syntax Error: Command '{cmd.lexeme}' requires two variable operands",
+        if len(tokens) < 3:
+            return None, ParserSyntaxError(
+                f"Syntax Error: Missing operands; '{cmd.lexeme}' requires two variables",
                 line=cmd.line,
                 column=cmd.column,
             )
 
-        left, right = line_tokens[1], line_tokens[2]
+        left, right = tokens[1], tokens[2]
         for operand in (left, right):
             if operand.type != TokenType.IDENTIFIER:
-                return None, CompilerSyntaxError(
-                    f"Syntax Error: Expected variable name in '{cmd.lexeme}' command, got '{operand.lexeme}'",
+                return None, ParserSyntaxError(
+                    f"Syntax Error: Expected variable name in '{cmd.lexeme}', got '{operand.lexeme}'",
                     line=operand.line,
                     column=operand.column,
                 )
 
-        if len(line_tokens) > 3:
-            extra = line_tokens[3]
-            return None, CompilerSyntaxError(
-                f"Syntax Error: Unexpected extra operand '{extra.lexeme}' in '{cmd.lexeme}' command",
+        if len(tokens) > 3:
+            extra = tokens[3]
+            return None, ParserSyntaxError(
+                f"Syntax Error: Incorrect number of arguments for '{cmd.lexeme}'; "
+                f"unexpected '{extra.lexeme}'",
                 line=extra.line,
                 column=extra.column,
             )
 
         return (
-            BinaryOpStmt(
+            BinaryOpNode(
                 operation=op,
                 command_lexeme=cmd.lexeme,
                 left=left.lexeme,
@@ -223,43 +174,44 @@ class Parser:
         )
 
     @staticmethod
-    def _parse_end_command(
-        line_tokens: List[Token],
-    ) -> Tuple[Optional[EndStmt], Optional[CompilerSyntaxError]]:
-        """Parse 'انتهى' (must take no operands)."""
-        cmd = line_tokens[0]
-        if len(line_tokens) > 1:
-            extra = line_tokens[1]
-            return None, CompilerSyntaxError(
-                f"Syntax Error: Unexpected token '{extra.lexeme}' after '{cmd.lexeme}'",
+    def _parse_end(
+        tokens: List[Token],
+    ) -> Tuple[Optional[EndNode], Optional[ParserSyntaxError]]:
+        """Parse 'انتهى' (must take zero arguments)."""
+        cmd = tokens[0]
+        if len(tokens) > 1:
+            extra = tokens[1]
+            return None, ParserSyntaxError(
+                f"Syntax Error: Invalid program termination; '{cmd.lexeme}' takes no arguments "
+                f"(unexpected '{extra.lexeme}')",
                 line=extra.line,
                 column=extra.column,
             )
-        return EndStmt(line=cmd.line), None
+        return EndNode(line=cmd.line), None
 
     @staticmethod
     def _parse_assignment(
-        line_tokens: List[Token],
-    ) -> Tuple[Optional[AssignStmt], Optional[CompilerSyntaxError]]:
+        tokens: List[Token],
+    ) -> Tuple[Optional[AssignNode], Optional[ParserSyntaxError]]:
         """Parse '<var> = <int>'."""
-        first = line_tokens[0]
+        first = tokens[0]
         if (
-            len(line_tokens) == 3
-            and line_tokens[0].type == TokenType.IDENTIFIER
-            and line_tokens[1].type == TokenType.ASSIGN
-            and line_tokens[2].type == TokenType.NUMBER
-            and line_tokens[2].value is not None
+            len(tokens) == 3
+            and tokens[0].type == TokenType.IDENTIFIER
+            and tokens[1].type == TokenType.ASSIGN
+            and tokens[2].type == TokenType.NUMBER
+            and tokens[2].value is not None
         ):
             return (
-                AssignStmt(
-                    variable=line_tokens[0].lexeme,
-                    value=line_tokens[2].value,
+                AssignNode(
+                    variable=tokens[0].lexeme,
+                    value=tokens[2].value,
                     line=first.line,
                 ),
                 None,
             )
 
-        return None, CompilerSyntaxError(
+        return None, ParserSyntaxError(
             "Syntax Error: Invalid Assignment Statement (expected '<variable> = <integer>')",
             line=first.line,
             column=first.column,

@@ -1,3 +1,4 @@
-# Terminal Arabic glyph shaping and BiDi reordering for Windows PowerShell 5.1
-arabic-reshaper>=3.0.0
-python-bidi>=0.6.0
+# Zero mandatory third-party packages are required; the compiler uses only the Python 3.12 standard library.
+# Optional (only used if --legacy-bidi is explicitly passed):
+# arabic-reshaper>=3.0.0
+# python-bidi>=0.6.0

@@ -3,22 +3,22 @@
 from dataclasses import dataclass
 from typing import List, Optional
 
-from src.errors import SemanticError
-from src.parser import (
-    AssignStmt,
-    BinaryOpStmt,
-    DeclareStmt,
-    EndStmt,
-    PrintStmt,
+from src.ast_nodes import (
+    ASTNode,
+    AssignNode,
+    BinaryOpNode,
+    DeclareNode,
+    EndNode,
+    PrintNode,
     Program,
-    Statement,
 )
+from src.errors import SemanticError
 from src.symbol_table import SymbolTable
 
 
 @dataclass
 class SemanticResult:
-    """Container for semantic analysis output."""
+    """Result of semantic validation."""
 
     symbol_table: SymbolTable
     errors: List[SemanticError]
@@ -29,30 +29,47 @@ class SemanticResult:
 
 
 class SemanticAnalyzer:
-    """Validates variable declarations, initialization, and usage rules."""
+    """Validates variable declarations, initialization, and termination rules."""
 
     def analyze(
-        self, program: Program, symbol_table: Optional[SymbolTable] = None
+        self,
+        program: Program,
+        symbol_table: Optional[SymbolTable] = None,
+        *,
+        require_end: bool = False,
     ) -> SemanticResult:
-        """Analyze an AST Program and return its symbol table and semantic errors."""
+        """Validate all AST statements and return symbol table and semantic errors."""
         table = symbol_table if symbol_table is not None else SymbolTable()
         errors: List[SemanticError] = []
+        has_end = False
 
         for stmt in program.statements:
+            if isinstance(stmt, EndNode):
+                has_end = True
             self._check_statement(stmt, table, errors)
+
+        if require_end and not has_end:
+            last_line = program.statements[-1].line if program.statements else 1
+            errors.append(
+                SemanticError(
+                    "Semantic Error: Invalid program termination; missing 'انتهى' at end of program.",
+                    line=last_line,
+                )
+            )
 
         return SemanticResult(symbol_table=table, errors=errors)
 
     def _check_statement(
-        self, stmt: Statement, table: SymbolTable, errors: List[SemanticError]
+        self, stmt: ASTNode, table: SymbolTable, errors: List[SemanticError]
     ) -> None:
-        if isinstance(stmt, DeclareStmt):
+        if isinstance(stmt, DeclareNode):
             if table.is_declared(stmt.variable):
                 existing = table.lookup(stmt.variable)
-                orig_line = existing.declared_line if existing else stmt.line
+                orig = existing.declared_line if existing else stmt.line
                 errors.append(
                     SemanticError(
-                        f"Semantic Error: Variable {stmt.variable} is already declared (originally at line {orig_line}).",
+                        f"Semantic Error: Variable {stmt.variable} is already declared "
+                        f"(originally at line {orig}).",
                         line=stmt.line,
                     )
                 )
@@ -60,7 +77,7 @@ class SemanticAnalyzer:
                 table.declare(stmt.variable, stmt.line)
             return
 
-        if isinstance(stmt, AssignStmt):
+        if isinstance(stmt, AssignNode):
             if not table.is_declared(stmt.variable):
                 errors.append(
                     SemanticError(
@@ -72,27 +89,24 @@ class SemanticAnalyzer:
                 table.mark_initialized(stmt.variable)
             return
 
-        if isinstance(stmt, BinaryOpStmt):
+        if isinstance(stmt, BinaryOpNode):
             operands = [stmt.left] if stmt.left == stmt.right else [stmt.left, stmt.right]
-            for var_name in operands:
-                self._check_variable_readable(var_name, stmt.line, table, errors)
+            for name in operands:
+                self._check_readable(name, stmt.line, table, errors)
             return
 
-        if isinstance(stmt, PrintStmt):
-            self._check_variable_readable(stmt.variable, stmt.line, table, errors)
+        if isinstance(stmt, PrintNode):
+            self._check_readable(stmt.variable, stmt.line, table, errors)
             return
 
-        if isinstance(stmt, EndStmt):
+        if isinstance(stmt, EndNode):
             return
 
     @staticmethod
-    def _check_variable_readable(
-        var_name: str,
-        line: int,
-        table: SymbolTable,
-        errors: List[SemanticError],
+    def _check_readable(
+        var_name: str, line: int, table: SymbolTable, errors: List[SemanticError]
     ) -> None:
-        """Verify that a variable has been declared and initialized before being read."""
+        """Verify variable is declared and initialized before being read."""
         if not table.is_declared(var_name):
             errors.append(
                 SemanticError(

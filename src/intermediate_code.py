@@ -3,20 +3,16 @@
 from dataclasses import dataclass
 from typing import Dict, List, Set, Tuple
 
-from src.parser import (
-    AssignStmt,
-    BinaryOpStmt,
-    DeclareStmt,
-    EndStmt,
-    PrintStmt,
+from src.ast_nodes import (
+    ASTNode,
+    AssignNode,
+    BinaryOpNode,
+    DeclareNode,
+    EndNode,
+    PrintNode,
     Program,
-    Statement,
 )
 
-# Deterministic, collision-free transliteration table for Arabic letters.
-# Unlike the assignment PDF's ad-hoc mapping (which mapped 'س' -> 'S' and 'ص' -> 'P'),
-# every Arabic letter has an explicit, consistent phonetic symbol, and VariableMapper
-# guarantees uniqueness across multi-character identifiers as well.
 ARABIC_CHAR_MAP: Dict[str, str] = {
     "ا": "A",
     "أ": "A",
@@ -61,14 +57,14 @@ _DIGIT_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "
 
 @dataclass(frozen=True)
 class IRInstruction:
-    """Represents a single intermediate representation (IR) instruction."""
+    """Single intermediate representation instruction."""
 
     opcode: str
     operands: Tuple[str, ...]
     source_line: int
 
     def format(self) -> str:
-        """Format instruction in assembly-like intermediate code syntax."""
+        """Render instruction in readable assembly-like format."""
         if not self.operands:
             return self.opcode
         return f"{self.opcode} {', '.join(self.operands)}"
@@ -78,35 +74,34 @@ class IRInstruction:
 
 
 class VariableMapper:
-    """Maps Arabic variable names to consistent, collision-free IR identifiers."""
+    """Maps Arabic variable names deterministically to unique ASCII IR symbols."""
 
     def __init__(self) -> None:
         self._mapping: Dict[str, str] = {}
-        self._used_names: Set[str] = set()
+        self._used: Set[str] = set()
 
     def map_var(self, arabic_name: str) -> str:
-        """Return the consistent IR symbol for the given Arabic variable name."""
+        """Return consistent collision-free IR symbol for arabic_name."""
         if arabic_name in self._mapping:
             return self._mapping[arabic_name]
 
         base = self._transliterate(arabic_name)
         candidate = base
         suffix = 2
-        while candidate in self._used_names:
+        while candidate in self._used:
             candidate = f"{base}_{suffix}"
             suffix += 1
 
         self._mapping[arabic_name] = candidate
-        self._used_names.add(candidate)
+        self._used.add(candidate)
         return candidate
 
     def mapping(self) -> Dict[str, str]:
-        """Return a copy of the Arabic-to-IR variable mapping table."""
+        """Return copy of variable mapping table."""
         return dict(self._mapping)
 
     @staticmethod
     def _transliterate(name: str) -> str:
-        """Convert an identifier into an uppercase ASCII base symbol."""
         normalized = name.translate(_DIGIT_TRANSLATION)
         parts: List[str] = []
         for ch in normalized:
@@ -116,13 +111,12 @@ class VariableMapper:
                 parts.append(ch.upper())
             else:
                 parts.append(f"U{ord(ch):X}")
-        result = "".join(parts)
-        return result or "VAR"
+        return "".join(parts) or "VAR"
 
 
 @dataclass
 class IntermediateCodeResult:
-    """Container for generated intermediate instructions and symbol mapping."""
+    """Generated intermediate instructions and Arabic-to-IR variable mapping."""
 
     instructions: List[IRInstruction]
     variable_map: Dict[str, str]
@@ -132,21 +126,21 @@ class IntermediateCodeResult:
         return [inst.format() for inst in self.instructions]
 
     def format_text(self) -> str:
-        """Return newline-joined intermediate code text."""
+        """Return newline-joined IR text."""
         return "\n".join(self.format_lines())
 
 
 class IntermediateCodeGenerator:
-    """Translates a validated AST Program into readable intermediate code."""
+    """Translates a validated AST Program into IR instructions."""
 
     def generate(self, program: Program) -> IntermediateCodeResult:
-        """Generate intermediate instructions for every statement in the AST."""
+        """Generate IR instructions, halting at EndNode so IR matches execution."""
         mapper = VariableMapper()
         instructions: List[IRInstruction] = []
 
         for stmt in program.statements:
-            instructions.append(self._translate_statement(stmt, mapper))
-            if isinstance(stmt, EndStmt):
+            instructions.append(self._translate(stmt, mapper))
+            if isinstance(stmt, EndNode):
                 break
 
         return IntermediateCodeResult(
@@ -155,25 +149,19 @@ class IntermediateCodeGenerator:
         )
 
     @staticmethod
-    def _translate_statement(stmt: Statement, mapper: VariableMapper) -> IRInstruction:
-        if isinstance(stmt, DeclareStmt):
-            ir_var = mapper.map_var(stmt.variable)
-            return IRInstruction("DECLARE", (ir_var,), stmt.line)
-
-        if isinstance(stmt, AssignStmt):
-            ir_var = mapper.map_var(stmt.variable)
-            return IRInstruction("MOV", (ir_var, str(stmt.value)), stmt.line)
-
-        if isinstance(stmt, BinaryOpStmt):
-            left_ir = mapper.map_var(stmt.left)
-            right_ir = mapper.map_var(stmt.right)
-            return IRInstruction(stmt.operation, (left_ir, right_ir), stmt.line)
-
-        if isinstance(stmt, PrintStmt):
-            ir_var = mapper.map_var(stmt.variable)
-            return IRInstruction("PRINT", (ir_var,), stmt.line)
-
-        if isinstance(stmt, EndStmt):
+    def _translate(stmt: ASTNode, mapper: VariableMapper) -> IRInstruction:
+        if isinstance(stmt, DeclareNode):
+            return IRInstruction("DECLARE", (mapper.map_var(stmt.variable),), stmt.line)
+        if isinstance(stmt, AssignNode):
+            return IRInstruction("MOV", (mapper.map_var(stmt.variable), str(stmt.value)), stmt.line)
+        if isinstance(stmt, BinaryOpNode):
+            return IRInstruction(
+                stmt.operation,
+                (mapper.map_var(stmt.left), mapper.map_var(stmt.right)),
+                stmt.line,
+            )
+        if isinstance(stmt, PrintNode):
+            return IRInstruction("PRINT", (mapper.map_var(stmt.variable),), stmt.line)
+        if isinstance(stmt, EndNode):
             return IRInstruction("END", (), stmt.line)
-
-        raise TypeError(f"Unsupported AST statement type: {type(stmt).__name__}")
+        raise TypeError(f"Unsupported AST node: {type(stmt).__name__}")

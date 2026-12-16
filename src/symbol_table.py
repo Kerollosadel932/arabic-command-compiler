@@ -1,4 +1,4 @@
-"""Symbol table management for the Arabic Command Compiler."""
+"""Symbol table implementation for tracking declared variables."""
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional
@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 
 @dataclass
 class SymbolEntry:
-    """Represents a declared variable in the symbol table."""
+    """Metadata and value for a declared variable."""
 
     name: str
     declared_line: int
@@ -15,10 +15,10 @@ class SymbolEntry:
 
 
 class SymbolTable:
-    """Stores declared variables, initialization state, and runtime values."""
+    """Maintains declared variables, initialization state, and runtime values."""
 
     def __init__(self) -> None:
-        self._symbols: Dict[str, SymbolEntry] = {}
+        self._entries: Dict[str, SymbolEntry] = {}
 
     def declare(self, name: str, line: int) -> SymbolEntry:
         """Register a new variable declaration.
@@ -26,46 +26,46 @@ class SymbolTable:
         Raises:
             ValueError: If the variable is already declared.
         """
-        if name in self._symbols:
-            existing = self._symbols[name]
+        if name in self._entries:
+            existing = self._entries[name]
             raise ValueError(
                 f"Variable '{name}' is already declared at line {existing.declared_line}."
             )
-        entry = SymbolEntry(name=name, declared_line=line, initialized=False, value=None)
-        self._symbols[name] = entry
+        entry = SymbolEntry(name=name, declared_line=line)
+        self._entries[name] = entry
         return entry
 
     def is_declared(self, name: str) -> bool:
         """Return True if the variable has been declared."""
-        return name in self._symbols
+        return name in self._entries
 
     def is_initialized(self, name: str) -> bool:
         """Return True if the variable has been declared and assigned a value."""
-        entry = self._symbols.get(name)
+        entry = self._entries.get(name)
         return entry is not None and entry.initialized
 
     def lookup(self, name: str) -> Optional[SymbolEntry]:
-        """Look up a variable entry by name, or return None if undeclared."""
-        return self._symbols.get(name)
+        """Return SymbolEntry for the variable or None if undeclared."""
+        return self._entries.get(name)
 
     def mark_initialized(self, name: str) -> None:
-        """Mark a declared variable as initialized during static semantic checks.
+        """Mark a declared variable as initialized during semantic analysis.
 
         Raises:
-            KeyError: If the variable has not been declared.
+            KeyError: If the variable is not declared.
         """
-        entry = self._symbols.get(name)
+        entry = self._entries.get(name)
         if entry is None:
             raise KeyError(f"Variable '{name}' is not declared.")
         entry.initialized = True
 
     def assign(self, name: str, value: int) -> SymbolEntry:
-        """Assign an integer value to a declared variable and mark it initialized.
+        """Assign an integer value to a declared variable.
 
         Raises:
-            KeyError: If the variable has not been declared.
+            KeyError: If the variable is not declared.
         """
-        entry = self._symbols.get(name)
+        entry = self._entries.get(name)
         if entry is None:
             raise KeyError(f"Variable '{name}' is not declared.")
         entry.value = value
@@ -76,10 +76,10 @@ class SymbolTable:
         """Retrieve the runtime integer value of an initialized variable.
 
         Raises:
-            KeyError: If the variable has not been declared.
-            ValueError: If the variable has not been initialized.
+            KeyError: If the variable is not declared.
+            ValueError: If the variable is not initialized.
         """
-        entry = self._symbols.get(name)
+        entry = self._entries.get(name)
         if entry is None:
             raise KeyError(f"Variable '{name}' is not declared.")
         if not entry.initialized or entry.value is None:
@@ -88,8 +88,8 @@ class SymbolTable:
 
     def all_symbols(self) -> List[SymbolEntry]:
         """Return all symbol entries in declaration order."""
-        return list(self._symbols.values())
+        return list(self._entries.values())
 
     def clear(self) -> None:
-        """Reset the symbol table."""
-        self._symbols.clear()
+        """Remove all entries from the symbol table."""
+        self._entries.clear()

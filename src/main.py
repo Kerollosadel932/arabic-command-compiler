@@ -1,21 +1,17 @@
-"""Console interface for the Arabic Command Compiler (AASTMT - CS321)."""
+"""Console CLI entry point for the Arabic Command Compiler."""
 
 import argparse
 import os
-import sys
-import unicodedata
 from pathlib import Path
+import sys
 from typing import List, Optional
 
-# Allow running both as `python -m src.main` and `python src/main.py`
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from src.compiler import ArabicCommandCompiler, CompilationResult
-from src.display import display_print
-from src.input_editor import read_interactive_line
-
+from src.compiler import ArabicCommandCompiler
+from src.display import format_compilation_report, print_terminal
 
 BANNER = """
 ================================================================
@@ -40,17 +36,11 @@ SAMPLE_PROGRAM = """عرف س
 ص = 20
 اجمع س ص
 اطبع س
-اطبع ص
 انتهى"""
 
 
-def normalize_user_input(text: str) -> str:
-    """Normalize raw user input (e.g. Arabic Presentation Forms) to standard Unicode."""
-    return unicodedata.normalize("NFKC", text).lstrip("\ufeff")
-
-
 def configure_utf8_io() -> None:
-    """Ensure UTF-8 encoding for Arabic text on Windows and POSIX consoles."""
+    """Configure UTF-8 console streams when supported by the host runtime."""
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
@@ -60,210 +50,183 @@ def configure_utf8_io() -> None:
                 pass
 
 
-def render_compilation_report(
-    result: CompilationResult, *, show_tokens: bool = False
-) -> str:
-    """Format compiler phase outputs, intermediate code, execution results, and errors."""
-    sections: List[str] = []
-
-    if show_tokens and result.lexer_result is not None:
-        token_lines = ["--- Tokens (Lexical Analysis) ---"]
-        for tok in result.lexer_result.tokens:
-            token_lines.append(f"  {tok}")
-        sections.append("\n".join(token_lines))
-
-    if not result.success:
-        err_lines = [f"--- Compilation Failed ({result.failed_phase}) ---"]
-        for err in result.errors:
-            err_lines.append(f"  {err.format()}")
-        sections.append("\n".join(err_lines))
-        return "\n\n".join(sections)
-
-    sections.append("--- Compilation Status ---\n  All analysis phases passed successfully.")
-
-    if result.ir_result is not None:
-        ir_lines = ["--- Intermediate Code ---"]
-        if result.ir_result.instructions:
-            for idx, inst in enumerate(result.ir_result.instructions, start=1):
-                ir_lines.append(f"  {idx:02d}: {inst.format()}")
-        else:
-            ir_lines.append("  (No instructions generated)")
-
-        if result.ir_result.variable_map:
-            mapping_str = ", ".join(
-                f"{ar} -> {ir}" for ar, ir in result.ir_result.variable_map.items()
-            )
-            ir_lines.append(f"  Variable Mapping: {mapping_str}")
-        sections.append("\n".join(ir_lines))
-
-    if result.execution_result is not None:
-        exec_lines = ["--- Execution Results ---"]
-        if result.execution_result.outputs:
-            for out in result.execution_result.outputs:
-                exec_lines.append(f"  {out}")
-        else:
-            exec_lines.append("  (No output produced)")
-
-        symbols = result.execution_result.symbol_table.all_symbols()
-        sym_lines = ["--- Symbol Table (Final State) ---"]
-        if symbols:
-            for entry in symbols:
-                val_str = str(entry.value) if entry.initialized else "<uninitialized>"
-                sym_lines.append(
-                    f"  {entry.name} | declared_line={entry.declared_line} | "
-                    f"initialized={entry.initialized} | value={val_str}"
-                )
-        else:
-            sym_lines.append("  (Empty)")
-
-        sections.append("\n".join(exec_lines))
-        sections.append("\n".join(sym_lines))
-
-    return "\n\n".join(sections)
-
-
-def compile_file(file_path: str, compiler: ArabicCommandCompiler, *, show_tokens: bool = False) -> int:
-    """Read an Arabic source file, compile and execute it, and print the report."""
-    normalized_path = normalize_user_input(file_path)
-    path = Path(normalized_path)
+def compile_file(
+    file_path: str,
+    compiler: ArabicCommandCompiler,
+    *,
+    show_tokens: bool = False,
+    require_end: bool = False,
+    legacy_bidi: bool = False,
+) -> int:
+    """Read a UTF-8 Arabic program file, compile and execute it, and print the report."""
+    path = Path(file_path.lstrip("\ufeff").strip())
     if not path.is_file():
-        display_print(f"Error: File not found: {normalized_path}")
+        print_terminal(f"Error: File not found: {path}", legacy_bidi=legacy_bidi)
         return 1
 
     try:
-        source = normalize_user_input(path.read_text(encoding="utf-8-sig"))
+        source = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
-        display_print(f"Error reading file '{normalized_path}': {exc}")
+        print_terminal(f"Error reading file '{path}': {exc}", legacy_bidi=legacy_bidi)
         return 1
 
-    display_print(f"Source File: {path}")
-    display_print("-" * 64)
-    display_print(source.rstrip())
-    display_print("-" * 64)
-    result = compiler.compile_and_run(source)
-    display_print(render_compilation_report(result, show_tokens=show_tokens))
+    print_terminal(f"Source File: {path}", legacy_bidi=legacy_bidi)
+    print_terminal("-" * 64, legacy_bidi=legacy_bidi)
+    print_terminal(source.rstrip(), legacy_bidi=legacy_bidi)
+    print_terminal("-" * 64, legacy_bidi=legacy_bidi)
+
+    result = compiler.compile_and_run(source, require_end=require_end)
+    report = format_compilation_report(result, show_tokens=show_tokens)
+    print_terminal(report, legacy_bidi=legacy_bidi)
     return 0 if result.success else 1
 
 
-def read_multiline_input() -> Optional[str]:
-    """Prompt the user to enter multiline Arabic commands."""
-    display_print(
-        "\nEnter Arabic commands (type 'run' or 'تشغيل' on a new line to execute, 'cancel' to abort):"
+def read_multiline_input(*, legacy_bidi: bool = False) -> Optional[str]:
+    """Read multiline Arabic commands from standard input without altering source text."""
+    print_terminal(
+        "\nEnter Arabic commands line by line.\n"
+        "Type 'run' (or 'تشغيل') on a new line to execute, or 'cancel' to abort.\n"
+        "Tip: For large programs or legacy consoles, use option 2 to load a UTF-8 .txt file.",
+        legacy_bidi=legacy_bidi,
     )
     lines: List[str] = []
     while True:
         try:
-            line = normalize_user_input(read_interactive_line("> "))
+            raw_line = input("> ")
         except EOFError:
             break
         except KeyboardInterrupt:
-            display_print("\nInput cancelled.")
+            print_terminal("\nInput cancelled.", legacy_bidi=legacy_bidi)
             return None
 
-        stripped = line.strip()
-        if stripped.lower() in ("run", "تشغيل"):
+        cleaned = raw_line.lstrip("\ufeff")
+        stripped = cleaned.strip()
+        if stripped.lower() in ("run", "تشغيل", "ﺗﺸﻐﻴﻞ"):
             break
-        if stripped.lower() in ("cancel", "رجوع"):
+        if stripped.lower() in ("cancel", "رجوع", "ﺭﺟﻮﻉ"):
             return None
-        lines.append(line)
+        lines.append(cleaned)
 
     return "\n".join(lines)
 
 
-def run_interactive(compiler: ArabicCommandCompiler) -> None:
-    """Run the interactive console menu loop."""
-    display_print(BANNER)
+def run_interactive(
+    compiler: ArabicCommandCompiler,
+    *,
+    require_end: bool = False,
+    legacy_bidi: bool = False,
+) -> None:
+    """Run the interactive console menu."""
+    print_terminal(BANNER, legacy_bidi=legacy_bidi)
 
     while True:
-        display_print("\nMain Menu:")
-        display_print("  1. Enter multiline Arabic program")
-        display_print("  2. Load and run program from a file")
-        display_print("  3. Run built-in sample program")
-        display_print("  4. Show supported Arabic commands")
-        display_print("  5. Exit")
+        print_terminal("\nMain Menu:", legacy_bidi=legacy_bidi)
+        print_terminal("  1. Enter multiline Arabic program", legacy_bidi=legacy_bidi)
+        print_terminal("  2. Load and run program from a UTF-8 .txt file", legacy_bidi=legacy_bidi)
+        print_terminal("  3. Run built-in sample program", legacy_bidi=legacy_bidi)
+        print_terminal("  4. Show supported Arabic commands", legacy_bidi=legacy_bidi)
+        print_terminal("  5. Exit", legacy_bidi=legacy_bidi)
 
         try:
-            choice = normalize_user_input(
-                read_interactive_line("\nSelect an option (1-5): ")
-            ).strip()
+            choice = input("\nSelect an option (1-5): ").lstrip("\ufeff").strip()
         except (EOFError, KeyboardInterrupt):
-            display_print("\nExiting Arabic Command Compiler. Goodbye!")
+            print_terminal("\nExiting Arabic Command Compiler. Goodbye!", legacy_bidi=legacy_bidi)
             break
 
         if choice == "1":
-            source = read_multiline_input()
+            source = read_multiline_input(legacy_bidi=legacy_bidi)
             if source is None:
                 continue
             if not source.strip():
-                display_print("No source code entered.")
+                print_terminal("No source code entered.", legacy_bidi=legacy_bidi)
                 continue
-            display_print()
-            result = compiler.compile_and_run(source)
-            display_print(render_compilation_report(result))
+            print_terminal("", legacy_bidi=legacy_bidi)
+            result = compiler.compile_and_run(source, require_end=require_end)
+            print_terminal(format_compilation_report(result), legacy_bidi=legacy_bidi)
 
         elif choice == "2":
             try:
-                file_path = (
-                    normalize_user_input(read_interactive_line("Enter file path: "))
-                    .strip()
-                    .strip('"')
-                    .strip("'")
-                )
+                file_path = input("Enter file path: ").lstrip("\ufeff").strip().strip('"').strip("'")
             except (EOFError, KeyboardInterrupt):
                 continue
             if not file_path:
-                display_print("No file path provided.")
+                print_terminal("No file path provided.", legacy_bidi=legacy_bidi)
                 continue
-            display_print()
-            compile_file(os.path.expanduser(file_path), compiler)
+            print_terminal("", legacy_bidi=legacy_bidi)
+            compile_file(
+                os.path.expanduser(file_path),
+                compiler,
+                require_end=require_end,
+                legacy_bidi=legacy_bidi,
+            )
 
         elif choice == "3":
-            display_print("\n--- Sample Program ---")
-            display_print(SAMPLE_PROGRAM)
-            display_print("----------------------\n")
-            result = compiler.compile_and_run(SAMPLE_PROGRAM)
-            display_print(render_compilation_report(result))
+            print_terminal("\n--- Sample Program ---", legacy_bidi=legacy_bidi)
+            print_terminal(SAMPLE_PROGRAM, legacy_bidi=legacy_bidi)
+            print_terminal("----------------------\n", legacy_bidi=legacy_bidi)
+            result = compiler.compile_and_run(SAMPLE_PROGRAM, require_end=require_end)
+            print_terminal(format_compilation_report(result), legacy_bidi=legacy_bidi)
 
         elif choice == "4":
-            display_print(f"\n{COMMANDS_HELP}")
+            print_terminal(f"\n{COMMANDS_HELP}", legacy_bidi=legacy_bidi)
 
         elif choice == "5":
-            display_print("Exiting Arabic Command Compiler. Goodbye!")
+            print_terminal("Exiting Arabic Command Compiler. Goodbye!", legacy_bidi=legacy_bidi)
             break
 
         else:
-            display_print("Invalid selection. Please choose a number from 1 to 5.")
+            print_terminal("Invalid selection. Please choose a number from 1 to 5.", legacy_bidi=legacy_bidi)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    """Build CLI argument parser."""
+    """Create CLI argument parser."""
     parser = argparse.ArgumentParser(
         description="Arabic Command Compiler (AASTMT CS321 System Programming)"
     )
     parser.add_argument(
         "file",
         nargs="?",
-        help="Optional path to an Arabic command source file (.txt) to compile and run.",
+        help="Path to a UTF-8 Arabic command source file (.txt) to compile and execute.",
     )
     parser.add_argument(
         "--tokens",
         action="store_true",
-        help="Display lexical tokens when running a file.",
+        help="Display lexical tokens when executing a source file.",
+    )
+    parser.add_argument(
+        "--require-end",
+        action="store_true",
+        help="Require programs to explicitly contain an 'انتهى' statement.",
+    )
+    parser.add_argument(
+        "--legacy-bidi",
+        action="store_true",
+        help="Optional opt-in Arabic shaping/BiDi for legacy non-BiDi consoles.",
     )
     return parser
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    """Entry point for the Arabic Command Compiler console application."""
+    """CLI entry point."""
     configure_utf8_io()
     args = build_arg_parser().parse_args(argv)
     compiler = ArabicCommandCompiler()
 
     if args.file:
-        display_print(BANNER)
-        return compile_file(args.file, compiler, show_tokens=args.tokens)
+        print_terminal(BANNER, legacy_bidi=args.legacy_bidi)
+        return compile_file(
+            args.file,
+            compiler,
+            show_tokens=args.tokens,
+            require_end=args.require_end,
+            legacy_bidi=args.legacy_bidi,
+        )
 
-    run_interactive(compiler)
+    run_interactive(
+        compiler,
+        require_end=args.require_end,
+        legacy_bidi=args.legacy_bidi,
+    )
     return 0
 
 
