@@ -190,7 +190,7 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
 
         elif choice == "2":
             try:
-                file_path = input("Enter file path: ").strip().strip('"').strip("'")
+                file_path = input("Enter file path: ").lstrip("\ufeff").strip().strip('"').strip("'")
             except (EOFError, KeyboardInterrupt):
                 continue
             if not file_path:

@@ -83,6 +83,21 @@ class TestInterpreter(unittest.TestCase):
         with self.assertRaises(RuntimeExecutionError):
             self.interpreter.execute(undecl_assign)
 
+    def test_variable_reassignment_and_self_arithmetic(self) -> None:
+        source = (
+            "عرف العدد\n"
+            "العدد = 10\n"
+            "العدد = 15\n"
+            "اجمع العدد العدد\n"
+            "اطبع العدد\n"
+            "اطرح العدد العدد\n"
+            "اطبع العدد\n"
+            "انتهى"
+        )
+        exec_res = self._run(source)
+        self.assertEqual(exec_res.printed_values, [("العدد", 30), ("العدد", 0)])
+        self.assertEqual(exec_res.symbol_table.get_value("العدد"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,6 +53,13 @@ class TestIntermediateCode(unittest.TestCase):
         self.assertNotEqual(v3, v4)
         self.assertEqual(mapper.map_var("ص"), v3)
 
+    def test_ir_stops_at_end_command(self) -> None:
+        source = "عرف س\nس = 10\nانتهى\nس = 99\nاطبع س"
+        lex_res = self.lexer.tokenize(source)
+        parse_res = self.parser.parse(lex_res.tokens)
+        ir_res = self.generator.generate(parse_res.program)
+        self.assertEqual(ir_res.format_lines(), ["DECLARE S", "MOV S, 10", "END"])
+
 
 if __name__ == "__main__":
     unittest.main()

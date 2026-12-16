@@ -98,7 +98,7 @@ Walks the AST while maintaining a `SymbolTable` (`SymbolEntry` records storing `
 - Rejects reading uninitialized variables before a value has been assigned.
 
 ### Phase 4: Intermediate Code Generation (`src/intermediate_code.py`)
-Translates the validated AST into readable, assembly-like `IRInstruction` objects:
+Translates the validated AST into readable, assembly-like `IRInstruction` objects (stopping once `انتهى` / `END` is reached so unreachable trailing commands are not emitted):
 
 | Arabic Command | Intermediate Code |
 |---|---|
@@ -274,6 +274,7 @@ python src/main.py examples/valid_program.txt --tokens
 ### 3. Semantic Error (Undeclared Variable)
 **Input (`examples/invalid_program.txt`):**
 ```text
+# برنامج يحتوي على أخطاء لاختبار المترجم
 عرف س
 س = 10
 اطبع ع

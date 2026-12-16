@@ -146,6 +146,8 @@ class IntermediateCodeGenerator:
 
         for stmt in program.statements:
             instructions.append(self._translate_statement(stmt, mapper))
+            if isinstance(stmt, EndStmt):
+                break
 
         return IntermediateCodeResult(
             instructions=instructions,

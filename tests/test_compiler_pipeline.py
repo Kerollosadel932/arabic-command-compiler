@@ -48,6 +48,20 @@ class TestCompilerPipeline(unittest.TestCase):
         self.assertIsNone(result.semantic_result)
         self.assertIsNone(result.ir_result)
 
+    def test_empty_and_comment_only_program(self) -> None:
+        result = self.compiler.compile_and_run("# تعليق فقط\n   \n")
+        self.assertTrue(result.success)
+        self.assertEqual(result.ir_result.format_lines(), [])
+        self.assertEqual(result.execution_result.outputs, [])
+
+    def test_invalid_program_with_valid_prefix_never_partially_executes(self) -> None:
+        source = "عرف س\nس = 10\nاطبع س\nاطبع ع\nانتهى"
+        result = self.compiler.compile_and_run(source)
+        self.assertFalse(result.success)
+        self.assertEqual(result.failed_phase, "Semantic Analysis")
+        self.assertIsNone(result.ir_result)
+        self.assertIsNone(result.execution_result)
+
 
 if __name__ == "__main__":
     unittest.main()
