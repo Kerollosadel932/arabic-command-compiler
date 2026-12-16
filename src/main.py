@@ -13,7 +13,8 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.compiler import ArabicCommandCompiler, CompilationResult
-from src.display import display_print, format_for_terminal
+from src.display import display_print
+from src.input_editor import read_interactive_line
 
 
 BANNER = """
@@ -152,7 +153,7 @@ def read_multiline_input() -> Optional[str]:
     lines: List[str] = []
     while True:
         try:
-            line = normalize_user_input(input(format_for_terminal("> ")))
+            line = normalize_user_input(read_interactive_line("> "))
         except EOFError:
             break
         except KeyboardInterrupt:
@@ -183,7 +184,7 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
 
         try:
             choice = normalize_user_input(
-                input(format_for_terminal("\nSelect an option (1-5): "))
+                read_interactive_line("\nSelect an option (1-5): ")
             ).strip()
         except (EOFError, KeyboardInterrupt):
             display_print("\nExiting Arabic Command Compiler. Goodbye!")
@@ -203,7 +204,7 @@ def run_interactive(compiler: ArabicCommandCompiler) -> None:
         elif choice == "2":
             try:
                 file_path = (
-                    normalize_user_input(input(format_for_terminal("Enter file path: ")))
+                    normalize_user_input(read_interactive_line("Enter file path: "))
                     .strip()
                     .strip('"')
                     .strip("'")
