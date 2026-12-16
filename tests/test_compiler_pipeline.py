@@ -1,0 +1,53 @@
+"""End-to-end integration tests for the Arabic Command Compiler pipeline and CLI."""
+
+import unittest
+from pathlib import Path
+
+from src.compiler import ArabicCommandCompiler
+from src.main import render_compilation_report
+
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestCompilerPipeline(unittest.TestCase):
+    def setUp(self) -> None:
+        self.compiler = ArabicCommandCompiler()
+
+    def test_valid_example_file(self) -> None:
+        source = (_PROJECT_ROOT / "examples" / "valid_program.txt").read_text(encoding="utf-8")
+        result = self.compiler.compile_and_run(source)
+        self.assertTrue(result.success)
+        self.assertIsNotNone(result.ir_result)
+        self.assertIsNotNone(result.execution_result)
+        self.assertEqual(result.execution_result.printed_values, [("س", 30), ("ص", 20)])
+
+        report = render_compilation_report(result, show_tokens=True)
+        self.assertIn("--- Intermediate Code ---", report)
+        self.assertIn("--- Execution Results ---", report)
+        self.assertIn("ADD S, SAD", report)
+
+    def test_invalid_example_file(self) -> None:
+        source = (_PROJECT_ROOT / "examples" / "invalid_program.txt").read_text(encoding="utf-8")
+        result = self.compiler.compile_and_run(source)
+        self.assertFalse(result.success)
+        self.assertEqual(result.failed_phase, "Semantic Analysis")
+        self.assertIn("Variable ع is not declared", result.errors[0].message)
+
+    def test_pipeline_stops_at_lexical_phase(self) -> None:
+        result = self.compiler.compile_and_run("اقسم س ص\n= 10")
+        self.assertFalse(result.success)
+        self.assertEqual(result.failed_phase, "Lexical Analysis")
+        self.assertIsNone(result.parse_result)
+        self.assertIsNone(result.ir_result)
+
+    def test_pipeline_stops_at_syntax_phase(self) -> None:
+        result = self.compiler.compile_and_run("عرف س\nس 10=")
+        self.assertFalse(result.success)
+        self.assertEqual(result.failed_phase, "Syntax Analysis")
+        self.assertIsNone(result.semantic_result)
+        self.assertIsNone(result.ir_result)
+
+
+if __name__ == "__main__":
+    unittest.main()
