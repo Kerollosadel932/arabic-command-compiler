@@ -55,6 +55,22 @@ def expr_text(node):
         return f"({expr_text(node.left)} {symbol} {expr_text(node.right)})"
     return kind
 
+def cond_text(condition):
+    """Render a 'لو' comparison back to readable text."""
+    symbol = {"EQ": "==", "NEQ": "!=", "GT": ">", "LT": "<", "GE": ">=", "LE": "<="}[condition.operation]
+    return f"{expr_text(condition.left)} {symbol} {expr_text(condition.right)}"
+
+
+def field_text(value):
+    """Turn one AST field into something the page can print."""
+    kind = type(value).__name__
+    if kind in ("NumberNode", "VarNode", "BinExprNode"):
+        return expr_text(value)
+    if kind == "Condition":
+        return cond_text(value)
+    if isinstance(value, list):
+        return f"{len(value)} statement(s)"
+    return value
 
 def trace(statements) -> list:
     """Run one statement at a time and record the variables after each."""
@@ -94,10 +110,7 @@ def run_program(source: str) -> dict:
         data["ast"] = [
             {
                 "type": type(n).__name__,
-                "fields": {
-                    k: (expr_text(v) if type(v).__name__ in ("NumberNode", "VarNode", "BinExprNode") else v)
-                    for k, v in vars(n).items()
-                },
+                "fields": {k: field_text(v) for k, v in vars(n).items()},
             }
             for n in result.parse_result.program.statements
         ]

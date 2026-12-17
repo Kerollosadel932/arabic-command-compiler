@@ -16,6 +16,9 @@ class TokenType(Enum):
     KEYWORD_SUB = auto()      # اطرح
     KEYWORD_PRINT = auto()    # اطبع
     KEYWORD_END = auto()      # انتهى
+    KEYWORD_IF = auto()       # لو
+    KEYWORD_ELSE = auto()     # وإلا
+    KEYWORD_END_IF = auto()   # نهاية
     IDENTIFIER = auto()       # Variable name (e.g., س, ص)
     NUMBER = auto()           # Integer literal (e.g., 10, -5)
     ASSIGN = auto()           # =
@@ -25,6 +28,12 @@ class TokenType(Enum):
     SLASH = auto()            # /
     LPAREN = auto()           # (
     RPAREN = auto()           # )
+    GT = auto()               # >
+    LT = auto()               # <
+    GE = auto()               # >=
+    LE = auto()               # <=
+    EQ = auto()               # ==
+    NEQ = auto()              # !=
     NEWLINE = auto()          # Statement separator
     EOF = auto()              # End of input
 
@@ -35,6 +44,9 @@ KEYWORDS: Dict[str, TokenType] = {
     "اطرح": TokenType.KEYWORD_SUB,
     "اطبع": TokenType.KEYWORD_PRINT,
     "انتهى": TokenType.KEYWORD_END,
+    "لو": TokenType.KEYWORD_IF,
+    "وإلا": TokenType.KEYWORD_ELSE,
+    "نهاية": TokenType.KEYWORD_END_IF,
 }
 
 # Accept common hamza / ya spellings of commands (variable names are not folded).
@@ -43,6 +55,8 @@ _KEYWORD_ALIASES: Dict[str, str] = {
     "أطرح": "اطرح", "إطرح": "اطرح",
     "أطبع": "اطبع", "إطبع": "اطبع",
     "انتهي": "انتهى", "إنتهى": "انتهى", "إنتهي": "انتهى",
+    "والا": "وإلا", "وإلا": "وإلا", "و إلا": "وإلا",
+    "نهايه": "نهاية", "النهاية": "نهاية",
 }
 
 # Invisible direction marks that often come with text copied from Word or the web.
@@ -164,8 +178,38 @@ class Lexer:
             starts_operand = prev is None or prev.type in _OPERAND_PRECEDERS
 
             if ch == "=":
-                raw_tokens.append(Token(TokenType.ASSIGN, "=", line_num, col))
-                pos += 1
+                if pos + 1 < length and raw_line[pos + 1] == "=":
+                    raw_tokens.append(Token(TokenType.EQ, "==", line_num, col))
+                    pos += 2
+                else:
+                    raw_tokens.append(Token(TokenType.ASSIGN, "=", line_num, col))
+                    pos += 1
+                continue
+
+            if ch == ">" or ch == "<":
+                if pos + 1 < length and raw_line[pos + 1] == "=":
+                    kind = TokenType.GE if ch == ">" else TokenType.LE
+                    raw_tokens.append(Token(kind, ch + "=", line_num, col))
+                    pos += 2
+                else:
+                    kind = TokenType.GT if ch == ">" else TokenType.LT
+                    raw_tokens.append(Token(kind, ch, line_num, col))
+                    pos += 1
+                continue
+
+            if ch == "!":
+                if pos + 1 < length and raw_line[pos + 1] == "=":
+                    raw_tokens.append(Token(TokenType.NEQ, "!=", line_num, col))
+                    pos += 2
+                else:
+                    errors.append(
+                        LexicalError(
+                            "Lexical Error: Unexpected character '!'",
+                            line=line_num,
+                            column=col,
+                        )
+                    )
+                    pos += 1
                 continue
 
             if ch == "+":

@@ -8,10 +8,12 @@ from src.ast_nodes import (
     AssignNode,
     BinExprNode,
     BinaryOpNode,
+    Condition,
     DeclareNode,
     EndNode,
     Expression,
     ExprAssignNode,
+    IfNode,
     NumberNode,
     PrintNode,
     Program,
@@ -38,7 +40,6 @@ _BINARY_OPS: Dict[TokenType, str] = {
     TokenType.KEYWORD_SUB: "SUB",
 }
 
-
 _ADDITIVE_OPS: Dict[TokenType, str] = {
     TokenType.PLUS: "ADD",
     TokenType.MINUS: "SUB",
@@ -47,6 +48,15 @@ _ADDITIVE_OPS: Dict[TokenType, str] = {
 _MULTIPLICATIVE_OPS: Dict[TokenType, str] = {
     TokenType.STAR: "MUL",
     TokenType.SLASH: "DIV",
+}
+
+_COMPARISON_OPS: Dict[TokenType, str] = {
+    TokenType.EQ: "EQ",
+    TokenType.NEQ: "NEQ",
+    TokenType.GT: "GT",
+    TokenType.LT: "LT",
+    TokenType.GE: "GE",
+    TokenType.LE: "LE",
 }
 
 
@@ -199,21 +209,74 @@ def _parse_factor(
     )
 
 
+def _parse_condition(
+    tokens: List[Token],
+) -> Tuple[Optional[Condition], Optional[ParserSyntaxError]]:
+    """Parse the header of a 'لو' block: لو <expression> <op> <expression>."""
+    cmd = tokens[0]
+    body = tokens[1:]
+
+    depth = 0
+    split_at: Optional[int] = None
+    for position, token in enumerate(body):
+        if token.type == TokenType.LPAREN:
+            depth += 1
+        elif token.type == TokenType.RPAREN:
+            depth -= 1
+        elif (
+            token.type in _COMPARISON_OPS or token.type == TokenType.ASSIGN
+        ) and depth == 0:
+            split_at = position
+            break
+
+    if split_at is None:
+        return None, ParserSyntaxError(
+            "Syntax Error: 'لو' needs a comparison, e.g. 'لو س > 10'",
+            line=cmd.line,
+            column=cmd.column,
+        )
+
+    operator = body[split_at]
+    left_cursor = _TokenCursor(body[:split_at])
+    right_cursor = _TokenCursor(body[split_at + 1:])
+
+    left, error = _parse_expression(left_cursor, operator.line)
+    if error is not None:
+        return None, error
+    right, error = _parse_expression(right_cursor, operator.line)
+    if error is not None:
+        return None, error
+
+    leftover = right_cursor.peek()
+    if leftover is not None:
+        return None, ParserSyntaxError(
+            f"Syntax Error: Unexpected '{leftover.lexeme}' after comparison",
+            line=leftover.line,
+            column=leftover.column,
+        )
+
+    operation = (
+        "EQ" if operator.type == TokenType.ASSIGN else _COMPARISON_OPS[operator.type]
+    )
+
+    return (
+        Condition(
+            operation=operation,
+            left=left,
+            right=right,
+            line=operator.line,
+        ),
+        None,
+    )
+
+
 class Parser:
-    """Validates grammar structure per line and builds an AST Program."""
+    """Validates grammar structure and builds an AST Program."""
 
     def parse(self, tokens: List[Token]) -> ParseResult:
         """Parse token stream into an AST Program and collect syntax errors."""
-        statements: List[ASTNode] = []
-        errors: List[ParserSyntaxError] = []
-
-        for line_tokens in self._split_lines(tokens):
-            node, error = self._parse_line(line_tokens)
-            if error is not None:
-                errors.append(error)
-            elif node is not None:
-                statements.append(node)
-
+        lines = self._split_lines(tokens)
+        statements, _, errors = self._parse_block(lines, 0, ())
         return ParseResult(program=Program(statements=statements), errors=errors)
 
     @staticmethod
@@ -233,6 +296,128 @@ class Parser:
         if current:
             lines.append(current)
         return lines
+
+    def _parse_block(
+        self,
+        lines: List[List[Token]],
+        start: int,
+        stop_types: Tuple[TokenType, ...],
+    ) -> Tuple[List[ASTNode], int, List[ParserSyntaxError]]:
+        """Parse statements until a line starting with one of stop_types."""
+        statements: List[ASTNode] = []
+        errors: List[ParserSyntaxError] = []
+        index = start
+
+        while index < len(lines):
+            line = lines[index]
+            first = line[0]
+
+            if first.type in stop_types:
+                break
+
+            if first.type == TokenType.KEYWORD_IF:
+                node, index, block_errors = self._parse_if(lines, index)
+                errors.extend(block_errors)
+                if node is not None:
+                    statements.append(node)
+                continue
+
+            if first.type in (TokenType.KEYWORD_ELSE, TokenType.KEYWORD_END_IF):
+                errors.append(
+                    ParserSyntaxError(
+                        f"Syntax Error: '{first.lexeme}' has no matching 'لو'",
+                        line=first.line,
+                        column=first.column,
+                    )
+                )
+                index += 1
+                continue
+
+            node, error = self._parse_line(line)
+            if error is not None:
+                errors.append(error)
+            elif node is not None:
+                statements.append(node)
+            index += 1
+
+        return statements, index, errors
+
+    def _parse_if(
+        self, lines: List[List[Token]], index: int
+    ) -> Tuple[Optional[IfNode], int, List[ParserSyntaxError]]:
+        """Parse 'لو <condition>' ... ['وإلا' ...] 'نهاية'."""
+        header = lines[index]
+        cmd = header[0]
+        errors: List[ParserSyntaxError] = []
+
+        condition, error = _parse_condition(header)
+        if error is not None:
+            return None, index + 1, [error]
+
+        then_body, next_index, then_errors = self._parse_block(
+            lines, index + 1, (TokenType.KEYWORD_ELSE, TokenType.KEYWORD_END_IF)
+        )
+        errors.extend(then_errors)
+
+        else_body: List[ASTNode] = []
+        if next_index < len(lines) and lines[next_index][0].type == TokenType.KEYWORD_ELSE:
+            else_line = lines[next_index]
+            if len(else_line) > 1:
+                extra = else_line[1]
+                errors.append(
+                    ParserSyntaxError(
+                        f"Syntax Error: '{else_line[0].lexeme}' takes no arguments "
+                        f"(unexpected '{extra.lexeme}')",
+                        line=extra.line,
+                        column=extra.column,
+                    )
+                )
+            else_body, next_index, else_errors = self._parse_block(
+                lines, next_index + 1, (TokenType.KEYWORD_END_IF,)
+            )
+            errors.extend(else_errors)
+
+        if next_index >= len(lines) or lines[next_index][0].type != TokenType.KEYWORD_END_IF:
+            errors.append(
+                ParserSyntaxError(
+                    "Syntax Error: Missing 'نهاية' for the 'لو' block",
+                    line=cmd.line,
+                    column=cmd.column,
+                )
+            )
+            return (
+                IfNode(
+                    condition=condition,
+                    then_body=then_body,
+                    else_body=else_body,
+                    line=cmd.line,
+                ),
+                next_index,
+                errors,
+            )
+
+        end_line = lines[next_index]
+        if len(end_line) > 1:
+            extra = end_line[1]
+            errors.append(
+                ParserSyntaxError(
+                    f"Syntax Error: '{end_line[0].lexeme}' takes no arguments "
+                    f"(unexpected '{extra.lexeme}')",
+                    line=extra.line,
+                    column=extra.column,
+                )
+            )
+
+        return (
+            IfNode(
+                condition=condition,
+                then_body=then_body,
+                else_body=else_body,
+                line=cmd.line,
+            ),
+            next_index + 1,
+            errors,
+        )
 
     def _parse_line(
         self, tokens: List[Token]

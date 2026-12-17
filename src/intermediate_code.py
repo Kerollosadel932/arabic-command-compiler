@@ -12,6 +12,7 @@ from src.ast_nodes import (
     EndNode,
     Expression,
     ExprAssignNode,
+    IfNode,
     NumberNode,
     PrintNode,
     Program,
@@ -135,6 +136,28 @@ class IntermediateCodeResult:
         return "\n".join(self.format_lines())
 
 
+_JUMP_OPS: Dict[str, str] = {
+    "EQ": "JEQ",
+    "NEQ": "JNE",
+    "GT": "JGT",
+    "LT": "JLT",
+    "GE": "JGE",
+    "LE": "JLE",
+}
+
+
+class LabelAllocator:
+    """Hands out the L1, L2, ... labels used by conditional jumps."""
+
+    def __init__(self) -> None:
+        self._count = 0
+
+    def next(self) -> str:
+        """Return the next free label name."""
+        self._count += 1
+        return f"L{self._count}"
+
+
 class TempAllocator:
     """Hands out the t1, t2, ... temporaries used for sub-expressions."""
 
@@ -154,17 +177,68 @@ class IntermediateCodeGenerator:
         """Generate IR instructions, halting at EndNode so IR matches execution."""
         mapper = VariableMapper()
         temps = TempAllocator()
+        labels = LabelAllocator()
         instructions: List[IRInstruction] = []
 
-        for stmt in program.statements:
-            instructions.extend(self._translate(stmt, mapper, temps))
-            if isinstance(stmt, EndNode):
-                break
+        self._emit_block(program.statements, mapper, temps, labels, instructions)
 
         return IntermediateCodeResult(
             instructions=instructions,
             variable_map=mapper.mapping(),
         )
+
+    def _emit_block(
+        self,
+        statements: List[ASTNode],
+        mapper: VariableMapper,
+        temps: TempAllocator,
+        labels: LabelAllocator,
+        out: List[IRInstruction],
+    ) -> bool:
+        """Emit a statement list; return True once an 'انتهى' stops the program."""
+        for stmt in statements:
+            if isinstance(stmt, EndNode):
+                out.append(IRInstruction("END", (), stmt.line))
+                return True
+            if isinstance(stmt, IfNode):
+                if self._emit_if(stmt, mapper, temps, labels, out):
+                    return True
+                continue
+            out.extend(self._translate(stmt, mapper, temps))
+        return False
+
+    def _emit_if(
+        self,
+        node: IfNode,
+        mapper: VariableMapper,
+        temps: TempAllocator,
+        labels: LabelAllocator,
+        out: List[IRInstruction],
+    ) -> bool:
+        """Emit a conditional block as compare, jump, labels and bodies."""
+        left = _emit_expression(node.condition.left, mapper, temps, out)
+        right = _emit_expression(node.condition.right, mapper, temps, out)
+        jump = _JUMP_OPS[node.condition.operation]
+
+        if not node.else_body:
+            end_label = labels.next()
+            out.append(IRInstruction(jump, (end_label, left, right), node.line))
+            if self._emit_block(node.then_body, mapper, temps, labels, out):
+                return True
+            out.append(IRInstruction(f"{end_label}:", (), node.line))
+            return False
+
+        else_label = labels.next()
+        end_label = labels.next()
+        out.append(IRInstruction(jump, (else_label, left, right), node.line))
+        if self._emit_block(node.then_body, mapper, temps, labels, out):
+            return True
+        out.append(IRInstruction("JMP", (end_label,), node.line))
+        out.append(IRInstruction(f"{else_label}:", (), node.line))
+        if self._emit_block(node.else_body, mapper, temps, labels, out):
+            return True
+        out.append(IRInstruction(f"{end_label}:", (), node.line))
+        return False
 
     @staticmethod
     def _translate(

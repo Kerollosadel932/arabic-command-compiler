@@ -12,6 +12,7 @@ from src.ast_nodes import (
     EndNode,
     Expression,
     ExprAssignNode,
+    IfNode,
     NumberNode,
     PrintNode,
     Program,
@@ -42,13 +43,18 @@ class Interpreter:
         table = symbol_table if symbol_table is not None else SymbolTable()
         result = ExecutionResult(symbol_table=table)
 
-        for stmt in program.statements:
-            should_continue = self._execute_node(stmt, table, result)
-            if not should_continue:
-                result.halted = True
-                break
-
+        self._execute_block(program.statements, table, result)
         return result
+
+    def _execute_block(
+        self, statements: List[ASTNode], table: SymbolTable, result: ExecutionResult
+    ) -> bool:
+        """Run statements in order; return False if 'انتهى' halted the program."""
+        for stmt in statements:
+            if not self._execute_node(stmt, table, result):
+                result.halted = True
+                return False
+        return True
 
     def _execute_node(
         self, stmt: ASTNode, table: SymbolTable, result: ExecutionResult
@@ -69,6 +75,11 @@ class Interpreter:
                     line=stmt.line,
                 ) from exc
             return True
+
+        if isinstance(stmt, IfNode):
+            if self._evaluate_condition(stmt.condition, table, stmt.line, result):
+                return self._execute_block(stmt.then_body, table, result)
+            return self._execute_block(stmt.else_body, table, result)
 
         if isinstance(stmt, ExprAssignNode):
             value = self._evaluate(stmt.expression, table, stmt.line, result)
@@ -115,6 +126,31 @@ class Interpreter:
         raise InterpreterError(
             f"Runtime Error: Unsupported AST node '{type(stmt).__name__}'.",
             line=getattr(stmt, "line", 0),
+        )
+
+    def _evaluate_condition(
+        self, condition, table: SymbolTable, line: int, result: ExecutionResult
+    ) -> bool:
+        """Evaluate a comparison between two expressions."""
+        left = self._evaluate(condition.left, table, line, result)
+        right = self._evaluate(condition.right, table, line, result)
+
+        if condition.operation == "EQ":
+            return left == right
+        if condition.operation == "NEQ":
+            return left != right
+        if condition.operation == "GT":
+            return left > right
+        if condition.operation == "LT":
+            return left < right
+        if condition.operation == "GE":
+            return left >= right
+        if condition.operation == "LE":
+            return left <= right
+
+        raise InterpreterError(
+            f"Runtime Error: Unsupported comparison '{condition.operation}'.",
+            line=line,
         )
 
     def _evaluate(

@@ -26,6 +26,9 @@ The **Arabic Command Compiler** reads programs written with Arabic commands, val
 | `اجمع <v1> <v2>` | `اجمع س ص` | Add two variables | Computes `v1 + v2` and stores the result in `v1` |
 | `اطرح <v1> <v2>` | `اطرح س ص` | Subtract two variables | Computes `v1 - v2` and stores the result in `v1` |
 | `اطبع <var>` | `اطبع س` | Print variable | Prints the current integer value of `<var>` |
+| `لو <cond>` | `لو س > 10` | Start a conditional | Runs the following lines only when the comparison is true |
+| `وإلا` | `وإلا` | Alternative branch | Runs when the `لو` comparison was false |
+| `نهاية` | `نهاية` | Close a conditional | Ends the `لو` block |
 | `انتهى` | `انتهى` | End program | Halts execution immediately |
 
 ### Arithmetic expressions
@@ -41,6 +44,30 @@ parentheses.
 | `( )` | `س = (ص + 3) * 2` | Overrides the default precedence |
 | unary `-` | `س = -5` | Negates a literal or a variable |
 | `/` | `س = س / 3` | Integer division, truncated toward zero; division by zero is a runtime error |
+
+### Conditional blocks
+
+`لو` compares two expressions and runs a block when the comparison holds. The
+block may carry an optional `وإلا` alternative and is always closed by `نهاية`.
+Blocks can be nested.
+
+```
+لو س > 10
+اطبع س
+وإلا
+اطبع ص
+نهاية
+```
+
+| Operator | Meaning |
+|---|---|
+| `==` (or `=`) | equal |
+| `!=` | not equal |
+| `>` `<` | greater than, less than |
+| `>=` `<=` | greater or equal, less or equal |
+
+In the intermediate code a conditional becomes a compare-and-jump pair plus
+labels, for example `JGT L1, S, 10` followed by `L1:`.
 
 ---
 

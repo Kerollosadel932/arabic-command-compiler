@@ -12,6 +12,7 @@ from src.ast_nodes import (
     EndNode,
     Expression,
     ExprAssignNode,
+    IfNode,
     NumberNode,
     PrintNode,
     Program,
@@ -105,6 +106,15 @@ class SemanticAnalyzer:
             else:
                 table.mark_initialized(stmt.variable)
             self._check_expression(stmt.expression, stmt.line, table, errors)
+            return
+
+        if isinstance(stmt, IfNode):
+            self._check_expression(stmt.condition.left, stmt.line, table, errors)
+            self._check_expression(stmt.condition.right, stmt.line, table, errors)
+            for inner in stmt.then_body:
+                self._check_statement(inner, table, errors)
+            for inner in stmt.else_body:
+                self._check_statement(inner, table, errors)
             return
 
         if isinstance(stmt, BinaryOpNode):

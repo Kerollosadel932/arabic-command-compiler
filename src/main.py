@@ -31,6 +31,9 @@ Supported Arabic Commands:
   اجمع <var1> <var2>   Add: var1 = var1 + var2     (e.g., اجمع س ص)
   اطرح <var1> <var2>   Subtract: var1 - var2       (e.g., اطرح س ص)
   اطبع <var>           Print variable value        (e.g., اطبع س)
+  لو <cond>            Start a conditional block   (e.g., لو س > 10)
+  وإلا                 Optional alternative block  (e.g., وإلا)
+  نهاية                Close the conditional block (e.g., نهاية)
   انتهى                End program execution       (e.g., انتهى)
 
 Expressions:
@@ -38,6 +41,15 @@ Expressions:
   Grouping  : ( )                 (e.g., س = (ص + 3) * 2)
   Operands  : numbers and declared variables, including س = ص
   Division  : integer division, truncated toward zero
+
+Conditions:
+  Operators : ==  !=  >  <  >=  <=   (a single '=' also means equality here)
+  Example   :
+      لو س > 10
+      اطبع س
+      وإلا
+      اطبع ص
+      نهاية
 """.strip("\n")
 
 SAMPLE_PROGRAM = """عرف س
@@ -48,6 +60,11 @@ SAMPLE_PROGRAM = """عرف س
 اطبع س
 س = (ص + 3) * 2
 اطبع س
+لو س > 50
+اطبع س
+وإلا
+اطبع ص
+نهاية
 انتهى"""
 
 

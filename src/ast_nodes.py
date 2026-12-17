@@ -57,6 +57,26 @@ class ExprAssignNode:
 
 
 @dataclass(frozen=True)
+class Condition:
+    """Comparison used by a 'لو' block: <left> <op> <right>."""
+
+    operation: str  # EQ, NEQ, GT, LT, GE, LE
+    left: "Expression"
+    right: "Expression"
+    line: int
+
+
+@dataclass(frozen=True)
+class IfNode:
+    """Conditional block: لو ... [وإلا ...] نهاية."""
+
+    condition: Condition
+    then_body: List["ASTNode"]
+    else_body: List["ASTNode"]
+    line: int
+
+
+@dataclass(frozen=True)
 class BinaryOpNode:
     """Two-variable arithmetic node: اجمع/اطرح <var1> <var2>."""
 
@@ -86,7 +106,13 @@ class EndNode:
 Expression = Union[NumberNode, VarNode, BinExprNode]
 
 ASTNode = Union[
-    DeclareNode, AssignNode, ExprAssignNode, BinExprNode, PrintNode, EndNode
+    DeclareNode,
+    AssignNode,
+    ExprAssignNode,
+    BinExprNode,
+    IfNode,
+    PrintNode,
+    EndNode,
 ]
 
 
