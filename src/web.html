@@ -1,181 +1,25 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مترجم الأوامر العربية</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>arabic-command-compiler - Arabic Command Compiler</title>
 <style>
-:root{--bg:#eef2f4;--panel:#fff;--ink:#17303a;--kw:#0b6e75;--var:#7a3e9d;--num:#a85400;--note:#6b7f86;--bad:#c62828}
-*{box-sizing:border-box}
-body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
-h1{font-size:1.5rem;margin:0 0 16px}
-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
-section{min-width:0}
-.editor{position:relative;height:420px;background:var(--panel);border:1px solid #c5d2d7}
-.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:16px;border:0;font:18px/2 "IBM Plex Sans Arabic",Tahoma,sans-serif;white-space:pre;overflow:auto;direction:rtl;text-align:right}
-.editor textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none}
-.line{display:block;min-height:2em}.line.err{background:#fde3e3}
-.kw{color:var(--kw);font-weight:600}.var{color:var(--var)}.num{color:var(--num)}.note{color:var(--note)}
-button{font:inherit;padding:6px 14px;border:1px solid var(--kw);background:var(--panel);color:var(--kw);cursor:pointer}
-button.main,button[aria-pressed="true"]{background:var(--kw);color:var(--panel)}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#10191d;--panel:#18252b;--ink:#e3eef1;--kw:#5ccbd3;--var:#d3a6ee;--num:#ffb76b;--note:#8fa3aa;--bad:#ff8a80}
-:root[data-theme="dark"] .line.err{background:#55252a}
-.line.now{background:rgba(255,196,0,.3)}
-.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;min-height:2.4em}
-.bar select,.bar label{font:inherit;padding:6px 10px;border:1px solid var(--kw);background:var(--panel);color:var(--ink);cursor:pointer}
-#view ul{margin:0;padding-inline-start:22px;border-inline-start:1px solid var(--note);list-style:"— "}
-nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-#run{margin-top:8px}
-#status{min-height:1.6em;margin:0 0 8px}#status.bad{color:var(--bad)}
-#view{margin:0;padding:16px;height:348px;overflow:auto;background:var(--panel);border:1px solid #c5d2d7;font:16px/1.9 Consolas,"IBM Plex Sans Arabic",monospace}
-#view div{unicode-bidi:plaintext;text-align:right;white-space:pre-wrap}
-</style>
-</head>
-<body>
-<h1>مترجم الأوامر العربية</h1>
-<div class="bar">
-<select id="examples" aria-label="أمثلة جاهزة"></select>
-<label>فتح ملف<input id="open" type="file" accept=".txt" hidden></label>
-<button id="save">حفظ</button>
-<button id="theme">الوضع الليلي / النهاري</button>
-</div>
-<main>
-<section>
-<div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="code" spellcheck="false" wrap="off" aria-label="كود البرنامج">عرف س
+:root{color-scheme:dark;--side:#252526;--bg:#1e1e1e;--sep:#3c3c3c;--fg:#ccc;--blue:#007acc;--green:#4ec9b0;--red:#f14c4c}*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:13px "Segoe UI",Tahoma,sans-serif}button{font:inherit;border:0;border-radius:0;background:none;color:inherit;cursor:pointer}button:hover,.tree-row:hover{background:#2a2d2e}.app{height:100vh;display:grid;grid-template-rows:32px minmax(0,1fr) 150px 22px}.title{background:#3c3c3c;border-bottom:1px solid var(--sep);display:grid;place-items:center;font-size:12px}.body{min-height:0;display:grid;grid-template-columns:240px 1fr}aside{background:var(--side);border-right:1px solid var(--sep);overflow:auto}.head{height:35px;padding:10px 16px 5px;font-size:11px;letter-spacing:.08em;color:#bbb}.tree-row{height:23px;padding:3px 10px;cursor:pointer;white-space:nowrap}.child{padding-left:29px}.phase{height:23px;display:flex;align-items:center;gap:9px;padding:0 16px}.dot{width:8px;height:8px;border-radius:50%;background:#858585}.pass{background:var(--green)}.fail{background:var(--red)}.errline{margin-left:auto;color:var(--red)}.work{min-width:0;min-height:0;display:grid;grid-template-rows:35px 34px 1fr}.toolbar,.tabs{background:var(--side);border-bottom:1px solid var(--sep);display:flex;align-items:center}.toolbar{justify-content:flex-end;padding:0 8px;gap:3px}.iconbtn{height:27px;padding:0 8px}.tabs{overflow:auto}.tab{height:34px;padding:0 14px;color:#9d9d9d;border-top:2px solid transparent;white-space:nowrap}.tab.active{background:var(--bg);border-top-color:var(--blue);color:#fff}.surface{min-height:0;overflow:auto}.pane{display:none;height:100%}.pane.active{display:block}.srcwrap{display:flex;height:100%;overflow:auto;font:14px/22px Consolas,"Cascadia Code",monospace}.gutter{flex:0 0 54px;text-align:right;padding:9px 12px;color:#858585;white-space:pre;user-select:none}.codebox{position:relative;flex:1}.paint,.code{position:absolute;inset:0;margin:0;padding:9px 14px 30px 4px;border:0;font:14px/22px Consolas,"Cascadia Code",monospace;white-space:pre;tab-size:4}.paint{pointer-events:none}.code{resize:none;overflow:auto;background:transparent;color:transparent;caret-color:white;outline:0}.code::selection{background:#264f78}.src-line{display:block;height:22px}.src-line.ar{direction:rtl;text-align:right;font-family:Tahoma,Consolas,monospace}.src-line.ascii{direction:ltr;text-align:left}.src-line.err{background:#5a1d1d}.src-line.now{background:#264f78}.kw{color:#569cd6}.var{color:#9cdcfe}.num{color:#b5cea8}.comment{color:#6a9955}.eq{color:#d4d4d4}.data{width:100%;border-collapse:collapse}.data th{text-align:left;background:#252526;padding:7px 12px;font-weight:400;position:sticky;top:0}.data td{padding:6px 12px;border-bottom:1px solid #2d2d2d;white-space:pre-wrap}.data tbody tr:nth-child(odd) td{background:#1e1e1e}.data tbody tr:nth-child(even) td{background:#232323}.data tbody tr:hover td{background:#2a2d2e}.mono{font:14px/22px Consolas,"Cascadia Code",monospace}.ast,.ir{padding:12px 18px;white-space:pre}.type{color:#569cd6}.name{color:#9cdcfe}.ln{display:inline-block;width:42px;margin-right:18px;text-align:right;color:#858585}.op-DECLARE{color:#569cd6}.op-MOV{color:#c586c0}.op-ADD,.op-SUB{color:#dcdcaa}.op-PRINT{color:#4ec9b0}.op-END{color:#f14c4c}.output{height:100%;overflow:auto;padding:12px 16px;background:#0c0c0c;color:#ccc;white-space:pre-wrap;font:14px/22px Consolas,monospace}.muted{color:#858585;padding:12px}.panel{min-height:0;border-top:1px solid #555;display:grid;grid-template-rows:33px 1fr}.panel-head{display:flex;align-items:center;gap:19px;padding:0 14px;border-bottom:1px solid var(--sep);font-size:11px;color:#aaa}.panel-tab{height:33px;display:flex;align-items:center;cursor:pointer;border-bottom:1px solid transparent}.panel-tab.active{color:#fff;border-color:var(--blue)}.fold{margin-left:auto}.panel-content{overflow:auto;padding:7px 14px;font:13px/22px Consolas,monospace}.problem{color:var(--red);white-space:pre-wrap}.status{background:var(--blue);display:flex;align-items:center;justify-content:space-between;padding:0 9px;color:#fff;font-size:12px}.status span{margin-right:14px}.ok{color:#b5f2ce}.bad{color:#ffaaaa}.hidden{display:none!important}@media(max-width:700px){.body{grid-template-columns:190px 1fr}.tab{padding:0 8px}}
+</style></head><body><div class="app"><header class="title">arabic-command-compiler - Arabic Command Compiler</header><div class="body"><aside><div class="head">EXPLORER</div><div class="tree-row" id="root">⌄ ▾ ARABIC-COMMAND-COMPILER</div><div id="tree"><div class="tree-row child" id="examples">⌄ ▾ examples</div><div id="files"><div class="tree-row child file" data-file="valid">▤ valid_program.txt</div><div class="tree-row child file" data-file="invalid">▤ invalid_program.txt</div></div></div><div class="head">PHASES</div><div id="phases"></div></aside><main class="work"><div class="toolbar"><button class="iconbtn" id="run">▶ Run</button><button class="iconbtn" id="step">↷ Step</button><button class="iconbtn" id="export">⇩ Export</button><button class="iconbtn" id="sample">▤ Sample</button></div><nav class="tabs" id="tabs"></nav><div class="surface"><section class="pane" data-pane="source"><div class="srcwrap"><div class="gutter" id="gutter"></div><div class="codebox"><pre class="paint" id="paint"></pre><textarea class="code" id="code" spellcheck="false" wrap="off">عرف س
 عرف ص
 س = 10
 ص = 20
 اجمع س ص
 اطبع س
-انتهى</textarea></div>
-<div class="bar" id="hints"></div>
-<button id="run" class="main">تشغيل (Ctrl+Enter)</button>
-<button id="step">الخطوة التالية</button>
-</section>
-<section>
-<p id="status" role="status">اكتب البرنامج واضغط تشغيل.</p>
-<nav id="tabs"></nav>
-<div id="view"></div>
-</section>
-</main>
+انتهى</textarea></div></div></section><section class="pane" data-pane="tokens"></section><section class="pane" data-pane="ast"></section><section class="pane" data-pane="symbols"></section><section class="pane" data-pane="ir"></section><section class="pane" data-pane="output"></section></div></main></div><section class="panel" id="bottom"><div class="panel-head"><div class="panel-tab active" data-panel="problems">PROBLEMS <span id="count"></span></div><div class="panel-tab" data-panel="output">OUTPUT</div><div class="panel-tab" data-panel="terminal">TERMINAL</div><button class="fold" id="fold">⌄</button></div><div class="panel-content" id="panel-content"></div></section><footer class="status"><div><span>main*</span><span>Arabic Command Compiler</span></div><div><span id="state"></span><span id="cursor">Ln 1, Col 1</span><span>UTF-8</span><span>Arabic</span><span>Python 3.12</span></div></footer></div>
 <script>
-const keywords = new Set(__KEYWORDS__);
-const $ = id => document.getElementById(id);
-const code = $("code"), paint = $("paint");
-const names = {output:"الناتج",tokens:"Tokens",ast:"AST",ir:"Intermediate Code",symbols:"Symbol Table",steps:"خطوة بخطوة",errors:"الأخطاء"};
-let data = {}, tab = "output", badLines = new Set(), at = -1, ran = false;
-const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
-const clean = w => w.replace(/[\u064B-\u065F\u0670\u0640\u061C\u200E\u200F]/g,"");
-
-function colour(line){
-  return line.split(/(#.*|[\p{L}\p{M}\p{N}_\u200E\u200F]+)/u).map((part,i) => {
-    if (i % 2 === 0) return esc(part);
-    const kind = part[0] === "#" ? "note" : /^\p{N}/u.test(part) ? "num" : keywords.has(clean(part)) ? "kw" : "var";
-    return `<span class="${kind}">${esc(part)}</span>`;
-  }).join("");
-}
-function draw(){
-  paint.innerHTML = code.value.split("\n").map((l,i) =>
-    `<span class="line${badLines.has(i+1) ? " err" : ""}${data.steps?.[at]?.line === i+1 ? " now" : ""}">${colour(l)}</span>`).join("");
-  sync();
-}
-function sync(){ paint.scrollTop = code.scrollTop; paint.scrollLeft = code.scrollLeft; }
-function show(){
-  for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.dataset.tab === tab);
-  let rows = data[tab] || [];
-  if (tab === "steps"){
-    const s = rows[at];
-    rows = s ? [`الخطوة ${at+1} من ${rows.length} (سطر ${s.line})`, ...s.vars, `الناتج: ${s.output.join("، ") || "لا يوجد بعد"}`] : ["اضغط «الخطوة التالية»."];
-  }
-  if (tab === "ast" && rows.length){
-    const node = (text, kids) => {
-      const li = document.createElement("li"); li.textContent = text;
-      if (kids){ const ul = document.createElement("ul"); ul.append(...kids); li.append(ul); }
-      return li;
-    };
-    const root = document.createElement("ul");
-    root.append(node("Program", rows.map(n => node(n.type, Object.entries(n.fields).map(([k,v]) => node(`${k}: ${v}`))))));
-    root.dir = "ltr";
-    $("view").replaceChildren(root);
-    return;
-  }
-  $("view").replaceChildren(...(rows.length ? rows : ["لا يوجد شيء هنا."]).map(r => {
-    const d = document.createElement("div");
-    d.textContent = r.text ?? r;
-    return d;
-  }));
-}
-async function run(){
-  at = -1; ran = false;
-  try {
-    data = await (await fetch("/run", {method:"POST", body:code.value})).json();
-  } catch {
-    $("status").textContent = "تعذر الاتصال. تأكد أن web.py ما زال يعمل.";
-    return;
-  }
-  badLines = new Set(data.errors.map(e => e.line));
-  $("status").textContent = data.ok ? "تم التنفيذ بنجاح." : `فشل في مرحلة ${data.phase}`;
-  $("status").className = data.ok ? "" : "bad";
-  tab = data.ok ? "output" : "errors";
-  ran = true; draw(); show();
-}
-for (const [key,label] of Object.entries(names)){
-  const b = document.createElement("button");
-  b.textContent = label; b.dataset.tab = key;
-  b.onclick = () => { tab = key; show(); };
-  $("tabs").append(b);
-}
-function changed(){ badLines.clear(); data = {}; at = -1; ran = false; $("status").textContent = "اضغط تشغيل."; $("status").className = ""; draw(); show(); hint(); }
-function load(text){ code.value = text.replace(/\r/g,""); changed(); }
-const commands = ["عرف","اجمع","اطرح","اطبع","انتهى"];
-function hint(){
-  const word = code.value.slice(0, code.selectionStart).match(/(?:^|\n)[ \t]*([^\s=#]+)$/)?.[1];
-  const found = word ? commands.filter(c => c.startsWith(word) && c !== word) : [];
-  $("hints").replaceChildren(...found.map(c => {
-    const b = document.createElement("button");
-    b.textContent = c; b.onclick = () => complete(c, word);
-    return b;
-  }));
-}
-function complete(command, word){
-  code.setRangeText(command + " ", code.selectionStart - word.length, code.selectionStart, "end");
-  code.focus(); changed();
-}
-const examples = {
-  "برنامج صحيح (جمع)":"عرف س\nعرف ص\nس = 10\nص = 20\nاجمع س ص\nاطبع س\nانتهى",
-  "برنامج صحيح (طرح)":"عرف س\nعرف ص\nس = 50\nص = 8\nاطرح س ص\nاطبع س\nانتهى",
-  "خطأ: أمر غير معروف":"اقسم س ص",
-  "خطأ: صيغة":"عرف س\nاجمع س",
-  "خطأ: متغير غير معرف":"اطبع ع",
-  "خطأ: بدون قيمة":"عرف س\nاطبع س"
-};
-$("examples").add(new Option("أمثلة جاهزة", ""));
-for (const name in examples) $("examples").add(new Option(name, name));
-$("examples").onchange = e => { if (e.target.value) load(examples[e.target.value]); e.target.value = ""; };
-$("open").onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text()); e.target.value = ""; };
-$("save").onclick = () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([code.value], {type:"text/plain;charset=utf-8"}));
-  a.download = "program.txt"; a.click();
-};
-function theme(dark){ document.documentElement.dataset.theme = dark ? "dark" : "light"; }
-theme(matchMedia("(prefers-color-scheme: dark)").matches);
-$("theme").onclick = () => theme(document.documentElement.dataset.theme !== "dark");
-$("step").onclick = async () => {
-  if (!ran) await run();
-  if (!data.ok) return;
-  at = (at + 1) % data.steps.length; tab = "steps"; draw(); show();
-};
-code.oninput = changed;
-code.onscroll = sync;
-code.onkeydown = e => {
-  if (e.ctrlKey && e.key === "Enter") run();
-  const first = $("hints").firstChild;
-  if (e.key === "Tab" && !e.shiftKey && first){ e.preventDefault(); first.click(); }
-};
-$("run").onclick = run;
-draw(); show();
-</script>
-</body>
-</html>
+const keywords=new Set(__KEYWORDS__),$=id=>document.getElementById(id),code=$('code'),paint=$('paint'),defs=[['source','Source'],['tokens','Tokens'],['ast','AST'],['symbols','Symbol Table'],['ir','Intermediate Code'],['output','Output']],phases=['Lexer','Parser','Semantic','IR','Interpreter'];let data={},active='source',panel='problems',badLines=new Set(),at=-1,ran=false;const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),clean=s=>s.replace(/[\u064B-\u065F\u0670\u0640\u061C\u200E\u200F]/g,'');
+function syntax(s){return s.split(/(#.*|[\p{L}\p{M}\p{N}_\u200E\u200F]+)/u).map((p,i)=>{if(i%2===0)return esc(p).replace(/=/g,'<span class="eq">=</span>');let c=p[0]==='#'?'comment':/^\p{N}/u.test(p)?'num':keywords.has(clean(p))?'kw':'var';return `<span class="${c}">${esc(p)}</span>`}).join('')||' '}
+function draw(){let ls=code.value.split('\n');$('gutter').textContent=ls.map((_,i)=>i+1).join('\n');paint.innerHTML=ls.map((l,i)=>`<span class="src-line ${/[\u0600-\u06ff]/.test(l)?'ar':'ascii'}${badLines.has(i+1)?' err':''}${data.steps?.[at]?.line===i+1?' now':''}">${syntax(l)}</span>`).join('');paint.scrollTop=code.scrollTop;paint.scrollLeft=code.scrollLeft;$('gutter').scrollTop=code.scrollTop}
+function tok(s){let m=s.match(/^(\d+):\s*(\S+)\s*(.*)$/);if(!m)return['',s,'','',''];let src=code.value.split('\n')[+m[1]-1]||'',x=m[3].trim();return[m[2],x,m[1],src.indexOf(x)<0?'':src.indexOf(x)+1,/^\d+$/.test(x)?x:'']}
+function table(h,rs){return `<table class="data"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rs.length?rs.map(r=>`<tr>${r.map(x=>`<td>${esc(x??'')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}" class="muted">No data</td></tr>`}</tbody></table>`}
+function pane(){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.dataset.pane===active));if(active==='source')return;let p=document.querySelector(`[data-pane="${active}"]`);if(active==='tokens')p.innerHTML=table(['Type','Lexeme','Line','Col','Value'],(data.tokens||[]).map(tok));if(active==='symbols')p.innerHTML=table(['Variable','Declared at line','Initialized','Value'],(data.symbols||[]).map(s=>{let m=s.match(/^(.*?)\s*=\s*(.*?)\s+\(سطر\s*(\d+)\)/);return m?[m[1],m[3],m[2]!=='بدون قيمة'?'Yes':'No',m[2]]:[s,'','','']}));if(active==='ast')p.innerHTML=`<div class="ast mono"><span class="type">v Program</span>${(data.ast||[]).map(n=>`\n  <span class="type">v ${esc(n.type)}</span>${Object.entries(n.fields||{}).map(([k,v])=>`\n    &gt; ${esc(k)}: <span class="name">${esc(v)}</span>`).join('')}`).join('')}</div>`;if(active==='ir')p.innerHTML=`<div class="ir mono">${(data.ir||[]).map((s,i)=>{let op=(s.match(/\b(DECLARE|MOV|ADD|SUB|PRINT|END)\b/)||[])[1];return `<div><span class="ln">${i+1}</span>${op?esc(s).replace(op,`<span class="op-${op}">${op}</span>`):esc(s)}</div>`}).join('')||'<span class="muted">No intermediate code</span>'}</div>`;if(active==='output')p.innerHTML=`<div class="output">${esc([...(data.output||[]),'',...(data.steps||[]).map(s=>`line ${s.line}: ${s.vars.join(' | ')}${s.output.length?' → '+s.output.join(', '):''}`)].join('\n')||'No output')}</div>`}
+function phasesDraw(){let f=String(data.phase||'').toLowerCase(),idx=f.includes('lex')?0:f.includes('syntax')||f.includes('parse')?1:f.includes('semantic')?2:f==='ir'?3:f.includes('runtime')||f.includes('interpret')?4:-1;$('phases').innerHTML=phases.map((x,i)=>{let cls=ran&&data.ok?'pass':ran&&idx>=0&&i<idx?'pass':ran&&i===idx?'fail':'';let ln=cls==='fail'?(data.errors||[]).find(e=>e.line)?.line:'';return `<div class="phase"><i class="dot ${cls}"></i>${x}${ln?`<span class="errline">:${ln}</span>`:''}</div>`}).join('')}
+function panelDraw(){let c=$('panel-content');if(panel==='problems'){let es=data.errors||[];$('count').textContent=es.length?` ${es.length}`:'';c.innerHTML=es.length?es.map(e=>{let ln=e.line||0,m=String(e.text||'').match(/column\s+(\d+)/i),col=m?.[1]||1,msg=String(e.text||'').split('\n').at(-1);return `<div class="problem">line ${ln}, col ${col} - ${esc(msg)}</div>`}).join(''):'<span class="muted">No problems detected.</span>'}else if(panel==='output')c.innerHTML=`<div>${esc((data.output||[]).join('\n'))}</div>`;else c.innerHTML='<div class="muted">$ py src/web.py</div>'}
+function show(){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===active));pane();panelDraw();phasesDraw()}
+async function run(){at=-1;try{data=await(await fetch('/run',{method:'POST',body:code.value})).json()}catch{data={ok:false,phase:'',errors:[{line:0,text:'Unable to connect.'}]}}badLines=new Set((data.errors||[]).map(e=>e.line));ran=true;$('state').textContent=data.ok?'✓':'×';$('state').className=data.ok?'ok':'bad';active='source';draw();show()}
+async function step(){if(!ran)await run();if(!data.ok)return;at=Math.min(at+1,(data.steps||[]).length-1);active='symbols';draw();show()}
+function load(s){code.value=s;data={};ran=false;at=-1;badLines.clear();$('state').textContent='';draw();show()}const valid='# برنامج تجريبي صحيح بلغة الأوامر العربية\nعرف س\nعرف ص\nس = 10\nص = 20\nاجمع س ص\nاطبع س\nانتهى',invalid='# برنامج يحتوي على خطأ دلالي (متغير غير معرف)\nعرف س\nس = 10\nاطبع ع\nانتهى';defs.forEach(([k,n])=>{let b=document.createElement('button');b.className='tab';b.dataset.tab=k;b.textContent=n;b.onclick=()=>{active=k;show()};$('tabs').append(b)});$('run').onclick=run;$('step').onclick=step;$('sample').onclick=()=>load(valid);document.querySelectorAll('.file').forEach(x=>x.onclick=()=>load(x.dataset.file==='valid'?valid:invalid));$('root').onclick=()=>$('tree').classList.toggle('hidden');$('examples').onclick=()=>$('files').classList.toggle('hidden');document.querySelectorAll('.panel-tab').forEach(x=>x.onclick=()=>{panel=x.dataset.panel;document.querySelectorAll('.panel-tab').forEach(y=>y.classList.toggle('active',y===x));panelDraw()});$('fold').onclick=()=>{$('bottom').classList.toggle('hidden');document.querySelector('.app').style.gridTemplateRows=$('bottom').classList.contains('hidden')?'32px minmax(0,1fr) 0 22px':'32px minmax(0,1fr) 150px 22px'};$('export').onclick=()=>{let s=['Arabic Command Compiler report',`Passed: ${!!data.ok}`,`Phase: ${data.phase||'None'}`,'Errors:',...(data.errors||[]).map(e=>e.text),'Tokens:',...(data.tokens||[]),'AST:',...(data.ast||[]).map(n=>JSON.stringify(n)),'Intermediate Code:',...(data.ir||[]),'Output:',...(data.output||[]),'Symbols:',...(data.symbols||[])].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/plain;charset=utf-8'}));a.download='compiler-report.txt';a.click();URL.revokeObjectURL(a.href)};code.oninput=()=>{data={};ran=false;badLines.clear();$('state').textContent='';draw();show()};code.onscroll=()=>{paint.scrollTop=code.scrollTop;paint.scrollLeft=code.scrollLeft;$('gutter').scrollTop=code.scrollTop};function cursor(){let a=code.value.slice(0,code.selectionStart).split('\n');$('cursor').textContent=`Ln ${a.length}, Col ${a.at(-1).length+1}`}code.onkeyup=cursor;code.onclick=cursor;document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();run()}});draw();show();
+</script></body></html>

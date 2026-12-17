@@ -7,7 +7,10 @@ from src.ast_nodes import (
     BinaryOpNode,
     DeclareNode,
     EndNode,
+    ExprAssignNode,
+    NumberNode,
     PrintNode,
+    VarNode,
 )
 from src.lexer import Lexer
 from src.parser import Parser
@@ -48,11 +51,51 @@ class TestParser(unittest.TestCase):
         self.assertIsInstance(stmts[7], EndNode)
 
     def test_invalid_assignments(self) -> None:
-        for bad in ("= 10", "10 = س", "س =", "س 10 =", "س = ص", "س = 10 20"):
+        for bad in ("= 10", "10 = س", "س =", "س 10 ="):
             with self.subTest(bad=bad):
                 res = self._parse(bad)
                 self.assertTrue(res.has_errors)
                 self.assertIn("Invalid Assignment Statement", res.errors[0].message)
+
+    def test_invalid_expressions(self) -> None:
+        for bad in ("س = 10 20", "س = (10 + 5", "س = 10 +", "س = * 3"):
+            with self.subTest(bad=bad):
+                res = self._parse(bad)
+                self.assertTrue(res.has_errors)
+
+    def test_expression_precedence_and_parentheses(self) -> None:
+        res = self._parse("عرف س\nعرف ص\nس = ص + 3 * 2\nانتهى")
+        self.assertFalse(res.has_errors)
+        stmt = res.program.statements[2]
+        self.assertIsInstance(stmt, ExprAssignNode)
+        root = stmt.expression
+        self.assertEqual(root.operation, "ADD")
+        self.assertIsInstance(root.left, VarNode)
+        self.assertEqual(root.right.operation, "MUL")
+
+        res = self._parse("عرف س\nعرف ص\nس = (ص + 3) * 2\nانتهى")
+        self.assertFalse(res.has_errors)
+        root = res.program.statements[2].expression
+        self.assertEqual(root.operation, "MUL")
+        self.assertEqual(root.left.operation, "ADD")
+        self.assertIsInstance(root.right, NumberNode)
+        self.assertEqual(root.right.value, 2)
+
+    def test_variable_to_variable_assignment(self) -> None:
+        res = self._parse("عرف س\nعرف ص\nس = ص\nانتهى")
+        self.assertFalse(res.has_errors)
+        stmt = res.program.statements[2]
+        self.assertIsInstance(stmt, ExprAssignNode)
+        self.assertIsInstance(stmt.expression, VarNode)
+        self.assertEqual(stmt.expression.name, "ص")
+
+    def test_division_and_unary_minus(self) -> None:
+        res = self._parse("عرف س\nس = 10 - 3\nس = 10 - -3\nس = 10 / 2\nانتهى")
+        self.assertFalse(res.has_errors)
+        self.assertEqual(res.program.statements[1].expression.operation, "SUB")
+        self.assertEqual(res.program.statements[2].expression.operation, "SUB")
+        self.assertEqual(res.program.statements[2].expression.right.value, -3)
+        self.assertEqual(res.program.statements[3].expression.operation, "DIV")
 
     def test_missing_operands(self) -> None:
         for cmd in ("عرف", "اطبع", "اجمع س", "اطرح س"):

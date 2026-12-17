@@ -43,6 +43,18 @@ def explain(message: str) -> str:
             return text.format(*match.groups())
     return "راجع كتابة هذا السطر."
 
+def expr_text(node):
+    """Render an expression node back to readable text."""
+    kind = type(node).__name__
+    if kind == "NumberNode":
+        return str(node.value)
+    if kind == "VarNode":
+        return node.name
+    if kind == "BinExprNode":
+        symbol = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/"}[node.operation]
+        return f"({expr_text(node.left)} {symbol} {expr_text(node.right)})"
+    return kind
+
 
 def trace(statements) -> list:
     """Run one statement at a time and record the variables after each."""
@@ -80,7 +92,14 @@ def run_program(source: str) -> dict:
     }
     if result.parse_result:
         data["ast"] = [
-            {"type": type(n).__name__, "fields": asdict(n)} for n in result.parse_result.program.statements
+            {
+                "type": type(n).__name__,
+                "fields": {
+                    k: (expr_text(v) if type(v).__name__ in ("NumberNode", "VarNode", "BinExprNode") else v)
+                    for k, v in vars(n).items()
+                },
+            }
+            for n in result.parse_result.program.statements
         ]
     if result.success:
         data["steps"] = trace(result.parse_result.program.statements)

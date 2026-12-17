@@ -19,6 +19,12 @@ class TokenType(Enum):
     IDENTIFIER = auto()       # Variable name (e.g., س, ص)
     NUMBER = auto()           # Integer literal (e.g., 10, -5)
     ASSIGN = auto()           # =
+    PLUS = auto()             # +
+    MINUS = auto()            # -
+    STAR = auto()             # *
+    SLASH = auto()            # /
+    LPAREN = auto()           # (
+    RPAREN = auto()           # )
     NEWLINE = auto()          # Statement separator
     EOF = auto()              # End of input
 
@@ -46,6 +52,21 @@ _DECORATIONS = frozenset(chr(c) for c in range(0x064B, 0x0660)) | {"\u0670", "\u
 _STRIP_TABLE = {ord(c): None for c in _BIDI_MARKS | _DECORATIONS}
 
 _DIGIT_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+# After these tokens a '-' starts a negative literal, not a subtraction.
+_OPERAND_PRECEDERS = frozenset(
+    {
+        TokenType.ASSIGN,
+        TokenType.LPAREN,
+        TokenType.PLUS,
+        TokenType.MINUS,
+        TokenType.STAR,
+        TokenType.SLASH,
+        TokenType.KEYWORD_ADD,
+        TokenType.KEYWORD_SUB,
+        TokenType.KEYWORD_PRINT,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -139,14 +160,51 @@ class Lexer:
                 break
 
             col = pos + 1
+            prev = raw_tokens[-1] if raw_tokens else None
+            starts_operand = prev is None or prev.type in _OPERAND_PRECEDERS
 
             if ch == "=":
                 raw_tokens.append(Token(TokenType.ASSIGN, "=", line_num, col))
                 pos += 1
                 continue
 
+            if ch == "+":
+                raw_tokens.append(Token(TokenType.PLUS, "+", line_num, col))
+                pos += 1
+                continue
+
+            if ch == "-" and not (
+                starts_operand and pos + 1 < length and _is_digit(raw_line[pos + 1])
+            ):
+                raw_tokens.append(Token(TokenType.MINUS, "-", line_num, col))
+                pos += 1
+                continue
+
+            if ch == "*":
+                raw_tokens.append(Token(TokenType.STAR, "*", line_num, col))
+                pos += 1
+                continue
+
+            if ch == "/":
+                raw_tokens.append(Token(TokenType.SLASH, "/", line_num, col))
+                pos += 1
+                continue
+
+            if ch == "(":
+                raw_tokens.append(Token(TokenType.LPAREN, "(", line_num, col))
+                pos += 1
+                continue
+
+            if ch == ")":
+                raw_tokens.append(Token(TokenType.RPAREN, ")", line_num, col))
+                pos += 1
+                continue
+
             if _is_digit(ch) or (
-                ch == "-" and pos + 1 < length and _is_digit(raw_line[pos + 1])
+                ch == "-"
+                and starts_operand
+                and pos + 1 < length
+                and _is_digit(raw_line[pos + 1])
             ):
                 start = pos
                 if ch == "-":

@@ -1,0 +1,826 @@
+diff -ruN a/README.md b/README.md
+--- a/README.md	2026-12-17 03:04:00.927797703 +0200
++++ b/README.md	2026-12-17 03:04:00.928670485 +0200
+@@ -22,11 +22,26 @@
+ |---|---|---|---|
+ | `عرف <var>` | `عرف س` | Declare variable | Registers `<var>` in the symbol table as uninitialized |
+ | `<var> = <int>` | `س = 10` | Assign value | Assigns integer `<int>` to `<var>` and marks it initialized |
++| `<var> = <expr>` | `س = (ص + 3) * 2` | Assign expression | Evaluates an arithmetic expression and stores the result in `<var>` |
+ | `اجمع <v1> <v2>` | `اجمع س ص` | Add two variables | Computes `v1 + v2` and stores the result in `v1` |
+ | `اطرح <v1> <v2>` | `اطرح س ص` | Subtract two variables | Computes `v1 - v2` and stores the result in `v1` |
+ | `اطبع <var>` | `اطبع س` | Print variable | Prints the current integer value of `<var>` |
+ | `انتهى` | `انتهى` | End program | Halts execution immediately |
+ 
++### Arithmetic expressions
++
++Expressions may be used on the right-hand side of `=`. They accept integer
++literals, declared variables, the operators `+ - * /`, unary minus, and
++parentheses.
++
++| Element | Example | Notes |
++|---|---|---|
++| `+` `-` | `س = ص + 3` | Lowest precedence, evaluated left to right |
++| `*` `/` | `س = س * 2` | Higher precedence than `+` and `-` |
++| `( )` | `س = (ص + 3) * 2` | Overrides the default precedence |
++| unary `-` | `س = -5` | Negates a literal or a variable |
++| `/` | `س = س / 3` | Integer division, truncated toward zero; division by zero is a runtime error |
++
+ ---
+ 
+ ## 3. Compiler Architecture and Execution Pipeline
+diff -ruN a/src/ast_nodes.py b/src/ast_nodes.py
+--- a/src/ast_nodes.py	2026-12-17 03:04:00.927867951 +0200
++++ b/src/ast_nodes.py	2026-12-17 03:04:00.928736905 +0200
+@@ -22,6 +22,41 @@
+ 
+ 
+ @dataclass(frozen=True)
++class NumberNode:
++    """Integer literal used inside an expression."""
++
++    value: int
++    line: int
++
++
++@dataclass(frozen=True)
++class VarNode:
++    """Variable reference used inside an expression."""
++
++    name: str
++    line: int
++
++
++@dataclass(frozen=True)
++class BinExprNode:
++    """Binary arithmetic expression: <left> <op> <right> (ADD, SUB, MUL, DIV)."""
++
++    operation: str
++    left: "Expression"
++    right: "Expression"
++    line: int
++
++
++@dataclass(frozen=True)
++class ExprAssignNode:
++    """Expression assignment node: <var> = <expression>."""
++
++    variable: str
++    expression: "Expression"
++    line: int
++
++
++@dataclass(frozen=True)
+ class BinaryOpNode:
+     """Two-variable arithmetic node: اجمع/اطرح <var1> <var2>."""
+ 
+@@ -47,7 +82,12 @@
+     line: int
+ 
+ 
+-ASTNode = Union[DeclareNode, AssignNode, BinaryOpNode, PrintNode, EndNode]
++# Any node that can appear on the right-hand side of an assignment.
++Expression = Union[NumberNode, VarNode, BinExprNode]
++
++ASTNode = Union[
++    DeclareNode, AssignNode, ExprAssignNode, BinExprNode, PrintNode, EndNode
++]
+ 
+ 
+ @dataclass
+diff -ruN a/src/intermediate_code.py b/src/intermediate_code.py
+--- a/src/intermediate_code.py	2026-12-17 03:04:00.927898855 +0200
++++ b/src/intermediate_code.py	2026-12-17 03:04:00.928768508 +0200
+@@ -6,11 +6,16 @@
+ from src.ast_nodes import (
+     ASTNode,
+     AssignNode,
++    BinExprNode,
+     BinaryOpNode,
+     DeclareNode,
+     EndNode,
++    Expression,
++    ExprAssignNode,
++    NumberNode,
+     PrintNode,
+     Program,
++    VarNode,
+ )
+ 
+ ARABIC_CHAR_MAP: Dict[str, str] = {
+@@ -130,16 +135,29 @@
+         return "\n".join(self.format_lines())
+ 
+ 
++class TempAllocator:
++    """Hands out the t1, t2, ... temporaries used for sub-expressions."""
++
++    def __init__(self) -> None:
++        self._count = 0
++
++    def next(self) -> str:
++        """Return the next free temporary name."""
++        self._count += 1
++        return f"t{self._count}"
++
++
+ class IntermediateCodeGenerator:
+     """Translates a validated AST Program into IR instructions."""
+ 
+     def generate(self, program: Program) -> IntermediateCodeResult:
+         """Generate IR instructions, halting at EndNode so IR matches execution."""
+         mapper = VariableMapper()
++        temps = TempAllocator()
+         instructions: List[IRInstruction] = []
+ 
+         for stmt in program.statements:
+-            instructions.append(self._translate(stmt, mapper))
++            instructions.extend(self._translate(stmt, mapper, temps))
+             if isinstance(stmt, EndNode):
+                 break
+ 
+@@ -149,19 +167,61 @@
+         )
+ 
+     @staticmethod
+-    def _translate(stmt: ASTNode, mapper: VariableMapper) -> IRInstruction:
++    def _translate(
++        stmt: ASTNode, mapper: VariableMapper, temps: TempAllocator
++    ) -> List[IRInstruction]:
+         if isinstance(stmt, DeclareNode):
+-            return IRInstruction("DECLARE", (mapper.map_var(stmt.variable),), stmt.line)
++            return [IRInstruction("DECLARE", (mapper.map_var(stmt.variable),), stmt.line)]
+         if isinstance(stmt, AssignNode):
+-            return IRInstruction("MOV", (mapper.map_var(stmt.variable), str(stmt.value)), stmt.line)
+-        if isinstance(stmt, BinaryOpNode):
+-            return IRInstruction(
+-                stmt.operation,
+-                (mapper.map_var(stmt.left), mapper.map_var(stmt.right)),
+-                stmt.line,
++            return [
++                IRInstruction(
++                    "MOV", (mapper.map_var(stmt.variable), str(stmt.value)), stmt.line
++                )
++            ]
++        if isinstance(stmt, ExprAssignNode):
++            emitted: List[IRInstruction] = []
++            operand = _emit_expression(stmt.expression, mapper, temps, emitted)
++            emitted.append(
++                IRInstruction("MOV", (mapper.map_var(stmt.variable), operand), stmt.line)
+             )
++            return emitted
++        if isinstance(stmt, BinaryOpNode):
++            return [
++                IRInstruction(
++                    stmt.operation,
++                    (mapper.map_var(stmt.left), mapper.map_var(stmt.right)),
++                    stmt.line,
++                )
++            ]
+         if isinstance(stmt, PrintNode):
+-            return IRInstruction("PRINT", (mapper.map_var(stmt.variable),), stmt.line)
++            return [IRInstruction("PRINT", (mapper.map_var(stmt.variable),), stmt.line)]
+         if isinstance(stmt, EndNode):
+-            return IRInstruction("END", (), stmt.line)
++            return [IRInstruction("END", (), stmt.line)]
+         raise TypeError(f"Unsupported AST node: {type(stmt).__name__}")
++
++
++def _emit_expression(
++    expr: Expression,
++    mapper: VariableMapper,
++    temps: TempAllocator,
++    emitted: List[IRInstruction],
++) -> str:
++    """Append the instructions for expr and return the operand holding its value.
++
++    Nested operations are emitted innermost first into fresh temporaries, so
++    'س = (ص + 3) * 2' becomes:
++        ADD t1, SAD, 3
++        MUL t2, t1, 2
++        MOV S, t2
++    """
++    if isinstance(expr, NumberNode):
++        return str(expr.value)
++    if isinstance(expr, VarNode):
++        return mapper.map_var(expr.name)
++    if isinstance(expr, BinExprNode):
++        left = _emit_expression(expr.left, mapper, temps, emitted)
++        right = _emit_expression(expr.right, mapper, temps, emitted)
++        temp = temps.next()
++        emitted.append(IRInstruction(expr.operation, (temp, left, right), expr.line))
++        return temp
++    raise TypeError(f"Unsupported expression node: {type(expr).__name__}")
+diff -ruN a/src/interpreter.py b/src/interpreter.py
+--- a/src/interpreter.py	2026-12-17 03:04:00.927906911 +0200
++++ b/src/interpreter.py	2026-12-17 03:04:00.928776912 +0200
+@@ -6,11 +6,16 @@
+ from src.ast_nodes import (
+     ASTNode,
+     AssignNode,
++    BinExprNode,
+     BinaryOpNode,
+     DeclareNode,
+     EndNode,
++    Expression,
++    ExprAssignNode,
++    NumberNode,
+     PrintNode,
+     Program,
++    VarNode,
+ )
+ from src.errors import InterpreterError
+ from src.symbol_table import SymbolTable
+@@ -65,6 +70,18 @@
+                 ) from exc
+             return True
+ 
++        if isinstance(stmt, ExprAssignNode):
++            value = self._evaluate(stmt.expression, table, stmt.line, result)
++            try:
++                table.assign(stmt.variable, value)
++            except KeyError as exc:
++                raise InterpreterError(
++                    f"Runtime Error: Variable {stmt.variable} is not declared.",
++                    line=stmt.line,
++                ) from exc
++            result.arithmetic_trace.append(f"ASSIGN: {stmt.variable} = {value}")
++            return True
++
+         if isinstance(stmt, BinaryOpNode):
+             left_val = self._read_var(table, stmt.left, stmt.line)
+             right_val = self._read_var(table, stmt.right, stmt.line)
+@@ -100,6 +117,62 @@
+             line=getattr(stmt, "line", 0),
+         )
+ 
++    def _evaluate(
++        self,
++        expr: Expression,
++        table: SymbolTable,
++        line: int,
++        result: ExecutionResult,
++    ) -> int:
++        """Evaluate an expression tree to an integer value."""
++        if isinstance(expr, NumberNode):
++            return expr.value
++
++        if isinstance(expr, VarNode):
++            return self._read_var(table, expr.name, line)
++
++        if isinstance(expr, BinExprNode):
++            left_val = self._evaluate(expr.left, table, line, result)
++            right_val = self._evaluate(expr.right, table, line, result)
++
++            if expr.operation == "ADD":
++                computed = left_val + right_val
++                op_sym = "+"
++            elif expr.operation == "SUB":
++                computed = left_val - right_val
++                op_sym = "-"
++            elif expr.operation == "MUL":
++                computed = left_val * right_val
++                op_sym = "*"
++            elif expr.operation == "DIV":
++                if right_val == 0:
++                    raise InterpreterError(
++                        "Runtime Error: Division by zero.", line=line
++                    )
++                computed = self._truncate_division(left_val, right_val)
++                op_sym = "/"
++            else:
++                raise InterpreterError(
++                    f"Runtime Error: Unsupported operation '{expr.operation}'.",
++                    line=line,
++                )
++
++            result.arithmetic_trace.append(
++                f"EXPR {expr.operation}: {left_val} {op_sym} {right_val} = {computed}"
++            )
++            return computed
++
++        raise InterpreterError(
++            f"Runtime Error: Unsupported expression '{type(expr).__name__}'.",
++            line=line,
++        )
++
++    @staticmethod
++    def _truncate_division(left: int, right: int) -> int:
++        """Integer division that truncates toward zero, like C and Java."""
++        quotient = abs(left) // abs(right)
++        return quotient if (left >= 0) == (right >= 0) else -quotient
++
+     @staticmethod
+     def _read_var(table: SymbolTable, name: str, line: int) -> int:
+         try:
+diff -ruN a/src/lexer.py b/src/lexer.py
+--- a/src/lexer.py	2026-12-17 03:04:00.927945658 +0200
++++ b/src/lexer.py	2026-12-17 03:04:00.928786026 +0200
+@@ -19,6 +19,12 @@
+     IDENTIFIER = auto()       # Variable name (e.g., س, ص)
+     NUMBER = auto()           # Integer literal (e.g., 10, -5)
+     ASSIGN = auto()           # =
++    PLUS = auto()             # +
++    MINUS = auto()            # -
++    STAR = auto()             # *
++    SLASH = auto()            # /
++    LPAREN = auto()           # (
++    RPAREN = auto()           # )
+     NEWLINE = auto()          # Statement separator
+     EOF = auto()              # End of input
+ 
+@@ -47,6 +53,21 @@
+ 
+ _DIGIT_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+ 
++# After these tokens a '-' starts a negative literal, not a subtraction.
++_OPERAND_PRECEDERS = frozenset(
++    {
++        TokenType.ASSIGN,
++        TokenType.LPAREN,
++        TokenType.PLUS,
++        TokenType.MINUS,
++        TokenType.STAR,
++        TokenType.SLASH,
++        TokenType.KEYWORD_ADD,
++        TokenType.KEYWORD_SUB,
++        TokenType.KEYWORD_PRINT,
++    }
++)
++
+ 
+ @dataclass(frozen=True)
+ class Token:
+@@ -139,14 +160,51 @@
+                 break
+ 
+             col = pos + 1
++            prev = raw_tokens[-1] if raw_tokens else None
++            starts_operand = prev is None or prev.type in _OPERAND_PRECEDERS
+ 
+             if ch == "=":
+                 raw_tokens.append(Token(TokenType.ASSIGN, "=", line_num, col))
+                 pos += 1
+                 continue
+ 
++            if ch == "+":
++                raw_tokens.append(Token(TokenType.PLUS, "+", line_num, col))
++                pos += 1
++                continue
++
++            if ch == "-" and not (
++                starts_operand and pos + 1 < length and _is_digit(raw_line[pos + 1])
++            ):
++                raw_tokens.append(Token(TokenType.MINUS, "-", line_num, col))
++                pos += 1
++                continue
++
++            if ch == "*":
++                raw_tokens.append(Token(TokenType.STAR, "*", line_num, col))
++                pos += 1
++                continue
++
++            if ch == "/":
++                raw_tokens.append(Token(TokenType.SLASH, "/", line_num, col))
++                pos += 1
++                continue
++
++            if ch == "(":
++                raw_tokens.append(Token(TokenType.LPAREN, "(", line_num, col))
++                pos += 1
++                continue
++
++            if ch == ")":
++                raw_tokens.append(Token(TokenType.RPAREN, ")", line_num, col))
++                pos += 1
++                continue
++
+             if _is_digit(ch) or (
+-                ch == "-" and pos + 1 < length and _is_digit(raw_line[pos + 1])
++                ch == "-"
++                and starts_operand
++                and pos + 1 < length
++                and _is_digit(raw_line[pos + 1])
+             ):
+                 start = pos
+                 if ch == "-":
+diff -ruN a/src/main.py b/src/main.py
+--- a/src/main.py	2026-12-17 03:04:00.927959261 +0200
++++ b/src/main.py	2026-12-17 03:04:00.928797286 +0200
+@@ -26,12 +26,18 @@
+ 
+ COMMANDS_HELP = """
+ Supported Arabic Commands:
+-  عرف <var>           Declare a variable           (e.g., عرف س)
+-  <var> = <int>       Assign an integer value      (e.g., س = 10)
+-  اجمع <var1> <var2>  Add: var1 = var1 + var2      (e.g., اجمع س ص)
+-  اطرح <var1> <var2>  Subtract: var1 = var1 - var2 (e.g., اطرح س ص)
+-  اطبع <var>          Print variable value         (e.g., اطبع س)
+-  انتهى               End program execution        (e.g., انتهى)
++  عرف <var>            Declare a variable          (e.g., عرف س)
++  <var> = <expr>       Assign an expression        (e.g., س = (ص + 3) * 2)
++  اجمع <var1> <var2>   Add: var1 = var1 + var2     (e.g., اجمع س ص)
++  اطرح <var1> <var2>   Subtract: var1 - var2       (e.g., اطرح س ص)
++  اطبع <var>           Print variable value        (e.g., اطبع س)
++  انتهى                End program execution       (e.g., انتهى)
++
++Expressions:
++  Operators : +  -  *  /          (* and / bind tighter than + and -)
++  Grouping  : ( )                 (e.g., س = (ص + 3) * 2)
++  Operands  : numbers and declared variables, including س = ص
++  Division  : integer division, truncated toward zero
+ """.strip("\n")
+ 
+ SAMPLE_PROGRAM = """عرف س
+@@ -40,6 +46,8 @@
+ ص = 20
+ اجمع س ص
+ اطبع س
++س = (ص + 3) * 2
++اطبع س
+ انتهى"""
+ 
+ 
+diff -ruN a/src/parser.py b/src/parser.py
+--- a/src/parser.py	2026-12-17 03:04:00.927969861 +0200
++++ b/src/parser.py	2026-12-17 03:04:00.928809078 +0200
+@@ -6,11 +6,16 @@
+ from src.ast_nodes import (
+     ASTNode,
+     AssignNode,
++    BinExprNode,
+     BinaryOpNode,
+     DeclareNode,
+     EndNode,
++    Expression,
++    ExprAssignNode,
++    NumberNode,
+     PrintNode,
+     Program,
++    VarNode,
+ )
+ from src.errors import ParserSyntaxError
+ from src.lexer import Token, TokenType
+@@ -34,6 +39,166 @@
+ }
+ 
+ 
++_ADDITIVE_OPS: Dict[TokenType, str] = {
++    TokenType.PLUS: "ADD",
++    TokenType.MINUS: "SUB",
++}
++
++_MULTIPLICATIVE_OPS: Dict[TokenType, str] = {
++    TokenType.STAR: "MUL",
++    TokenType.SLASH: "DIV",
++}
++
++
++class _TokenCursor:
++    """Reads a token list left to right while parsing one expression."""
++
++    def __init__(self, tokens: List[Token]) -> None:
++        self._tokens = tokens
++        self._position = 0
++
++    def peek(self) -> Optional[Token]:
++        """Return the next token without consuming it, or None at the end."""
++        if self._position < len(self._tokens):
++            return self._tokens[self._position]
++        return None
++
++    def advance(self) -> Optional[Token]:
++        """Consume and return the next token, or None at the end."""
++        token = self.peek()
++        if token is not None:
++            self._position += 1
++        return token
++
++
++# --- Expression grammar (recursive descent, precedence by nesting) ---------
++#
++#   expression      := additive
++#   additive        := multiplicative (('+' | '-') multiplicative)*
++#   multiplicative  := factor (('*' | '/') factor)*
++#   factor          := NUMBER | IDENTIFIER | '(' expression ')' | '-' factor
++#
++# '+' and '-' are the lowest precedence, '*' and '/' bind tighter, and
++# parentheses override both. Every call returns (node, error).
++
++
++def _parse_expression(
++    cursor: _TokenCursor, fallback_line: int
++) -> Tuple[Optional[Expression], Optional[ParserSyntaxError]]:
++    """Parse a full expression (lowest precedence level)."""
++    return _parse_additive(cursor, fallback_line)
++
++
++def _parse_additive(
++    cursor: _TokenCursor, fallback_line: int
++) -> Tuple[Optional[Expression], Optional[ParserSyntaxError]]:
++    """Parse a chain of '+' and '-' operations."""
++    node, error = _parse_multiplicative(cursor, fallback_line)
++    if error is not None:
++        return None, error
++
++    while True:
++        operator = cursor.peek()
++        if operator is None or operator.type not in _ADDITIVE_OPS:
++            break
++        cursor.advance()
++        right, error = _parse_multiplicative(cursor, operator.line)
++        if error is not None:
++            return None, error
++        node = BinExprNode(
++            operation=_ADDITIVE_OPS[operator.type],
++            left=node,
++            right=right,
++            line=operator.line,
++        )
++
++    return node, None
++
++
++def _parse_multiplicative(
++    cursor: _TokenCursor, fallback_line: int
++) -> Tuple[Optional[Expression], Optional[ParserSyntaxError]]:
++    """Parse a chain of '*' and '/' operations."""
++    node, error = _parse_factor(cursor, fallback_line)
++    if error is not None:
++        return None, error
++
++    while True:
++        operator = cursor.peek()
++        if operator is None or operator.type not in _MULTIPLICATIVE_OPS:
++            break
++        cursor.advance()
++        right, error = _parse_factor(cursor, operator.line)
++        if error is not None:
++            return None, error
++        node = BinExprNode(
++            operation=_MULTIPLICATIVE_OPS[operator.type],
++            left=node,
++            right=right,
++            line=operator.line,
++        )
++
++    return node, None
++
++
++def _parse_factor(
++    cursor: _TokenCursor, fallback_line: int
++) -> Tuple[Optional[Expression], Optional[ParserSyntaxError]]:
++    """Parse a number, a variable, a parenthesised expression or a negation."""
++    token = cursor.peek()
++    if token is None:
++        return None, ParserSyntaxError(
++            "Syntax Error: Missing operand in expression",
++            line=fallback_line,
++        )
++
++    if token.type == TokenType.NUMBER:
++        cursor.advance()
++        return NumberNode(value=token.value, line=token.line), None
++
++    if token.type == TokenType.IDENTIFIER:
++        cursor.advance()
++        return VarNode(name=token.lexeme, line=token.line), None
++
++    if token.type == TokenType.LPAREN:
++        cursor.advance()
++        inner, error = _parse_expression(cursor, token.line)
++        if error is not None:
++            return None, error
++        closing = cursor.peek()
++        if closing is None or closing.type != TokenType.RPAREN:
++            return None, ParserSyntaxError(
++                "Syntax Error: Missing closing ')' in expression",
++                line=token.line,
++                column=token.column,
++            )
++        cursor.advance()
++        return inner, None
++
++    if token.type == TokenType.MINUS:
++        cursor.advance()
++        operand, error = _parse_factor(cursor, token.line)
++        if error is not None:
++            return None, error
++        if isinstance(operand, NumberNode):
++            return NumberNode(value=-operand.value, line=operand.line), None
++        return (
++            BinExprNode(
++                operation="SUB",
++                left=NumberNode(value=0, line=token.line),
++                right=operand,
++                line=token.line,
++            ),
++            None,
++        )
++
++    return None, ParserSyntaxError(
++        f"Syntax Error: Expected a number, a variable or '(' but got '{token.lexeme}'",
++        line=token.line,
++        column=token.column,
++    )
++
++
+ class Parser:
+     """Validates grammar structure per line and builds an AST Program."""
+ 
+@@ -192,27 +357,53 @@
+     @staticmethod
+     def _parse_assignment(
+         tokens: List[Token],
+-    ) -> Tuple[Optional[AssignNode], Optional[ParserSyntaxError]]:
+-        """Parse '<var> = <int>'."""
++    ) -> Tuple[Optional[ASTNode], Optional[ParserSyntaxError]]:
++        """Parse '<var> = <expression>'.
++
++        A single integer literal keeps the original AssignNode; anything else
++        becomes an ExprAssignNode holding the expression tree.
++        """
+         first = tokens[0]
+         if (
+-            len(tokens) == 3
++            len(tokens) >= 3
+             and tokens[0].type == TokenType.IDENTIFIER
+             and tokens[1].type == TokenType.ASSIGN
+-            and tokens[2].type == TokenType.NUMBER
+-            and tokens[2].value is not None
+         ):
++            cursor = _TokenCursor(tokens[2:])
++            expression, error = _parse_expression(cursor, tokens[1].line)
++            if error is not None:
++                return None, error
++
++            leftover = cursor.peek()
++            if leftover is not None:
++                return None, ParserSyntaxError(
++                    f"Syntax Error: Unexpected '{leftover.lexeme}' after expression",
++                    line=leftover.line,
++                    column=leftover.column,
++                )
++
++            if isinstance(expression, NumberNode):
++                return (
++                    AssignNode(
++                        variable=first.lexeme,
++                        value=expression.value,
++                        line=first.line,
++                    ),
++                    None,
++                )
++
+             return (
+-                AssignNode(
+-                    variable=tokens[0].lexeme,
+-                    value=tokens[2].value,
++                ExprAssignNode(
++                    variable=first.lexeme,
++                    expression=expression,
+                     line=first.line,
+                 ),
+                 None,
+             )
+ 
+         return None, ParserSyntaxError(
+-            "Syntax Error: Invalid Assignment Statement (expected '<variable> = <integer>')",
++            "Syntax Error: Invalid Assignment Statement "
++            "(expected '<variable> = <expression>')",
+             line=first.line,
+             column=first.column,
+         )
+diff -ruN a/src/semantic_analyzer.py b/src/semantic_analyzer.py
+--- a/src/semantic_analyzer.py	2026-12-17 03:04:00.927978868 +0200
++++ b/src/semantic_analyzer.py	2026-12-17 03:04:00.928818737 +0200
+@@ -6,11 +6,16 @@
+ from src.ast_nodes import (
+     ASTNode,
+     AssignNode,
++    BinExprNode,
+     BinaryOpNode,
+     DeclareNode,
+     EndNode,
++    Expression,
++    ExprAssignNode,
++    NumberNode,
+     PrintNode,
+     Program,
++    VarNode,
+ )
+ from src.errors import SemanticError
+ from src.symbol_table import SymbolTable
+@@ -89,6 +94,19 @@
+                 table.mark_initialized(stmt.variable)
+             return
+ 
++        if isinstance(stmt, ExprAssignNode):
++            if not table.is_declared(stmt.variable):
++                errors.append(
++                    SemanticError(
++                        f"Semantic Error: Variable {stmt.variable} is not declared.",
++                        line=stmt.line,
++                    )
++                )
++            else:
++                table.mark_initialized(stmt.variable)
++            self._check_expression(stmt.expression, stmt.line, table, errors)
++            return
++
+         if isinstance(stmt, BinaryOpNode):
+             operands = [stmt.left] if stmt.left == stmt.right else [stmt.left, stmt.right]
+             for name in operands:
+@@ -102,6 +120,25 @@
+         if isinstance(stmt, EndNode):
+             return
+ 
++    @classmethod
++    def _check_expression(
++        cls,
++        expr: Expression,
++        line: int,
++        table: SymbolTable,
++        errors: List[SemanticError],
++    ) -> None:
++        """Verify every variable read inside an expression is usable."""
++        if isinstance(expr, NumberNode):
++            return
++        if isinstance(expr, VarNode):
++            cls._check_readable(expr.name, line, table, errors)
++            return
++        if isinstance(expr, BinExprNode):
++            cls._check_expression(expr.left, line, table, errors)
++            cls._check_expression(expr.right, line, table, errors)
++            return
++
+     @staticmethod
+     def _check_readable(
+         var_name: str, line: int, table: SymbolTable, errors: List[SemanticError]
+diff -ruN a/tests/test_parser.py b/tests/test_parser.py
+--- a/tests/test_parser.py	2026-12-17 03:04:00.928050812 +0200
++++ b/tests/test_parser.py	2026-12-17 03:04:00.929019870 +0200
+@@ -7,7 +7,10 @@
+     BinaryOpNode,
+     DeclareNode,
+     EndNode,
++    ExprAssignNode,
++    NumberNode,
+     PrintNode,
++    VarNode,
+ )
+ from src.lexer import Lexer
+ from src.parser import Parser
+@@ -48,12 +51,52 @@
+         self.assertIsInstance(stmts[7], EndNode)
+ 
+     def test_invalid_assignments(self) -> None:
+-        for bad in ("= 10", "10 = س", "س =", "س 10 =", "س = ص", "س = 10 20"):
++        for bad in ("= 10", "10 = س", "س =", "س 10 ="):
+             with self.subTest(bad=bad):
+                 res = self._parse(bad)
+                 self.assertTrue(res.has_errors)
+                 self.assertIn("Invalid Assignment Statement", res.errors[0].message)
+ 
++    def test_invalid_expressions(self) -> None:
++        for bad in ("س = 10 20", "س = (10 + 5", "س = 10 +", "س = * 3"):
++            with self.subTest(bad=bad):
++                res = self._parse(bad)
++                self.assertTrue(res.has_errors)
++
++    def test_expression_precedence_and_parentheses(self) -> None:
++        res = self._parse("عرف س\nعرف ص\nس = ص + 3 * 2\nانتهى")
++        self.assertFalse(res.has_errors)
++        stmt = res.program.statements[2]
++        self.assertIsInstance(stmt, ExprAssignNode)
++        root = stmt.expression
++        self.assertEqual(root.operation, "ADD")
++        self.assertIsInstance(root.left, VarNode)
++        self.assertEqual(root.right.operation, "MUL")
++
++        res = self._parse("عرف س\nعرف ص\nس = (ص + 3) * 2\nانتهى")
++        self.assertFalse(res.has_errors)
++        root = res.program.statements[2].expression
++        self.assertEqual(root.operation, "MUL")
++        self.assertEqual(root.left.operation, "ADD")
++        self.assertIsInstance(root.right, NumberNode)
++        self.assertEqual(root.right.value, 2)
++
++    def test_variable_to_variable_assignment(self) -> None:
++        res = self._parse("عرف س\nعرف ص\nس = ص\nانتهى")
++        self.assertFalse(res.has_errors)
++        stmt = res.program.statements[2]
++        self.assertIsInstance(stmt, ExprAssignNode)
++        self.assertIsInstance(stmt.expression, VarNode)
++        self.assertEqual(stmt.expression.name, "ص")
++
++    def test_division_and_unary_minus(self) -> None:
++        res = self._parse("عرف س\nس = 10 - 3\nس = 10 - -3\nس = 10 / 2\nانتهى")
++        self.assertFalse(res.has_errors)
++        self.assertEqual(res.program.statements[1].expression.operation, "SUB")
++        self.assertEqual(res.program.statements[2].expression.operation, "SUB")
++        self.assertEqual(res.program.statements[2].expression.right.value, -3)
++        self.assertEqual(res.program.statements[3].expression.operation, "DIV")
++
+     def test_missing_operands(self) -> None:
+         for cmd in ("عرف", "اطبع", "اجمع س", "اطرح س"):
+             with self.subTest(cmd=cmd):

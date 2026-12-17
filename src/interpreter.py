@@ -6,11 +6,16 @@ from typing import List, Optional, Tuple
 from src.ast_nodes import (
     ASTNode,
     AssignNode,
+    BinExprNode,
     BinaryOpNode,
     DeclareNode,
     EndNode,
+    Expression,
+    ExprAssignNode,
+    NumberNode,
     PrintNode,
     Program,
+    VarNode,
 )
 from src.errors import InterpreterError
 from src.symbol_table import SymbolTable
@@ -65,6 +70,18 @@ class Interpreter:
                 ) from exc
             return True
 
+        if isinstance(stmt, ExprAssignNode):
+            value = self._evaluate(stmt.expression, table, stmt.line, result)
+            try:
+                table.assign(stmt.variable, value)
+            except KeyError as exc:
+                raise InterpreterError(
+                    f"Runtime Error: Variable {stmt.variable} is not declared.",
+                    line=stmt.line,
+                ) from exc
+            result.arithmetic_trace.append(f"ASSIGN: {stmt.variable} = {value}")
+            return True
+
         if isinstance(stmt, BinaryOpNode):
             left_val = self._read_var(table, stmt.left, stmt.line)
             right_val = self._read_var(table, stmt.right, stmt.line)
@@ -99,6 +116,62 @@ class Interpreter:
             f"Runtime Error: Unsupported AST node '{type(stmt).__name__}'.",
             line=getattr(stmt, "line", 0),
         )
+
+    def _evaluate(
+        self,
+        expr: Expression,
+        table: SymbolTable,
+        line: int,
+        result: ExecutionResult,
+    ) -> int:
+        """Evaluate an expression tree to an integer value."""
+        if isinstance(expr, NumberNode):
+            return expr.value
+
+        if isinstance(expr, VarNode):
+            return self._read_var(table, expr.name, line)
+
+        if isinstance(expr, BinExprNode):
+            left_val = self._evaluate(expr.left, table, line, result)
+            right_val = self._evaluate(expr.right, table, line, result)
+
+            if expr.operation == "ADD":
+                computed = left_val + right_val
+                op_sym = "+"
+            elif expr.operation == "SUB":
+                computed = left_val - right_val
+                op_sym = "-"
+            elif expr.operation == "MUL":
+                computed = left_val * right_val
+                op_sym = "*"
+            elif expr.operation == "DIV":
+                if right_val == 0:
+                    raise InterpreterError(
+                        "Runtime Error: Division by zero.", line=line
+                    )
+                computed = self._truncate_division(left_val, right_val)
+                op_sym = "/"
+            else:
+                raise InterpreterError(
+                    f"Runtime Error: Unsupported operation '{expr.operation}'.",
+                    line=line,
+                )
+
+            result.arithmetic_trace.append(
+                f"EXPR {expr.operation}: {left_val} {op_sym} {right_val} = {computed}"
+            )
+            return computed
+
+        raise InterpreterError(
+            f"Runtime Error: Unsupported expression '{type(expr).__name__}'.",
+            line=line,
+        )
+
+    @staticmethod
+    def _truncate_division(left: int, right: int) -> int:
+        """Integer division that truncates toward zero, like C and Java."""
+        quotient = abs(left) // abs(right)
+        return quotient if (left >= 0) == (right >= 0) else -quotient
 
     @staticmethod
     def _read_var(table: SymbolTable, name: str, line: int) -> int:

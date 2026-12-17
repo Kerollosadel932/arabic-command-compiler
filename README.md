@@ -22,10 +22,25 @@ The **Arabic Command Compiler** reads programs written with Arabic commands, val
 |---|---|---|---|
 | `عرف <var>` | `عرف س` | Declare variable | Registers `<var>` in the symbol table as uninitialized |
 | `<var> = <int>` | `س = 10` | Assign value | Assigns integer `<int>` to `<var>` and marks it initialized |
+| `<var> = <expr>` | `س = (ص + 3) * 2` | Assign expression | Evaluates an arithmetic expression and stores the result in `<var>` |
 | `اجمع <v1> <v2>` | `اجمع س ص` | Add two variables | Computes `v1 + v2` and stores the result in `v1` |
 | `اطرح <v1> <v2>` | `اطرح س ص` | Subtract two variables | Computes `v1 - v2` and stores the result in `v1` |
 | `اطبع <var>` | `اطبع س` | Print variable | Prints the current integer value of `<var>` |
 | `انتهى` | `انتهى` | End program | Halts execution immediately |
+
+### Arithmetic expressions
+
+Expressions may be used on the right-hand side of `=`. They accept integer
+literals, declared variables, the operators `+ - * /`, unary minus, and
+parentheses.
+
+| Element | Example | Notes |
+|---|---|---|
+| `+` `-` | `س = ص + 3` | Lowest precedence, evaluated left to right |
+| `*` `/` | `س = س * 2` | Higher precedence than `+` and `-` |
+| `( )` | `س = (ص + 3) * 2` | Overrides the default precedence |
+| unary `-` | `س = -5` | Negates a literal or a variable |
+| `/` | `س = س / 3` | Integer division, truncated toward zero; division by zero is a runtime error |
 
 ---
 

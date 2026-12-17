@@ -6,11 +6,16 @@ from typing import Dict, List, Set, Tuple
 from src.ast_nodes import (
     ASTNode,
     AssignNode,
+    BinExprNode,
     BinaryOpNode,
     DeclareNode,
     EndNode,
+    Expression,
+    ExprAssignNode,
+    NumberNode,
     PrintNode,
     Program,
+    VarNode,
 )
 
 ARABIC_CHAR_MAP: Dict[str, str] = {
@@ -130,16 +135,29 @@ class IntermediateCodeResult:
         return "\n".join(self.format_lines())
 
 
+class TempAllocator:
+    """Hands out the t1, t2, ... temporaries used for sub-expressions."""
+
+    def __init__(self) -> None:
+        self._count = 0
+
+    def next(self) -> str:
+        """Return the next free temporary name."""
+        self._count += 1
+        return f"t{self._count}"
+
+
 class IntermediateCodeGenerator:
     """Translates a validated AST Program into IR instructions."""
 
     def generate(self, program: Program) -> IntermediateCodeResult:
         """Generate IR instructions, halting at EndNode so IR matches execution."""
         mapper = VariableMapper()
+        temps = TempAllocator()
         instructions: List[IRInstruction] = []
 
         for stmt in program.statements:
-            instructions.append(self._translate(stmt, mapper))
+            instructions.extend(self._translate(stmt, mapper, temps))
             if isinstance(stmt, EndNode):
                 break
 
@@ -149,19 +167,61 @@ class IntermediateCodeGenerator:
         )
 
     @staticmethod
-    def _translate(stmt: ASTNode, mapper: VariableMapper) -> IRInstruction:
+    def _translate(
+        stmt: ASTNode, mapper: VariableMapper, temps: TempAllocator
+    ) -> List[IRInstruction]:
         if isinstance(stmt, DeclareNode):
-            return IRInstruction("DECLARE", (mapper.map_var(stmt.variable),), stmt.line)
+            return [IRInstruction("DECLARE", (mapper.map_var(stmt.variable),), stmt.line)]
         if isinstance(stmt, AssignNode):
-            return IRInstruction("MOV", (mapper.map_var(stmt.variable), str(stmt.value)), stmt.line)
-        if isinstance(stmt, BinaryOpNode):
-            return IRInstruction(
-                stmt.operation,
-                (mapper.map_var(stmt.left), mapper.map_var(stmt.right)),
-                stmt.line,
+            return [
+                IRInstruction(
+                    "MOV", (mapper.map_var(stmt.variable), str(stmt.value)), stmt.line
+                )
+            ]
+        if isinstance(stmt, ExprAssignNode):
+            emitted: List[IRInstruction] = []
+            operand = _emit_expression(stmt.expression, mapper, temps, emitted)
+            emitted.append(
+                IRInstruction("MOV", (mapper.map_var(stmt.variable), operand), stmt.line)
             )
+            return emitted
+        if isinstance(stmt, BinaryOpNode):
+            return [
+                IRInstruction(
+                    stmt.operation,
+                    (mapper.map_var(stmt.left), mapper.map_var(stmt.right)),
+                    stmt.line,
+                )
+            ]
         if isinstance(stmt, PrintNode):
-            return IRInstruction("PRINT", (mapper.map_var(stmt.variable),), stmt.line)
+            return [IRInstruction("PRINT", (mapper.map_var(stmt.variable),), stmt.line)]
         if isinstance(stmt, EndNode):
-            return IRInstruction("END", (), stmt.line)
+            return [IRInstruction("END", (), stmt.line)]
         raise TypeError(f"Unsupported AST node: {type(stmt).__name__}")
+
+
+def _emit_expression(
+    expr: Expression,
+    mapper: VariableMapper,
+    temps: TempAllocator,
+    emitted: List[IRInstruction],
+) -> str:
+    """Append the instructions for expr and return the operand holding its value.
+
+    Nested operations are emitted innermost first into fresh temporaries, so
+    'س = (ص + 3) * 2' becomes:
+        ADD t1, SAD, 3
+        MUL t2, t1, 2
+        MOV S, t2
+    """
+    if isinstance(expr, NumberNode):
+        return str(expr.value)
+    if isinstance(expr, VarNode):
+        return mapper.map_var(expr.name)
+    if isinstance(expr, BinExprNode):
+        left = _emit_expression(expr.left, mapper, temps, emitted)
+        right = _emit_expression(expr.right, mapper, temps, emitted)
+        temp = temps.next()
+        emitted.append(IRInstruction(expr.operation, (temp, left, right), expr.line))
+        return temp
+    raise TypeError(f"Unsupported expression node: {type(expr).__name__}")

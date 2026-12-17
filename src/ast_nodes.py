@@ -22,6 +22,41 @@ class AssignNode:
 
 
 @dataclass(frozen=True)
+class NumberNode:
+    """Integer literal used inside an expression."""
+
+    value: int
+    line: int
+
+
+@dataclass(frozen=True)
+class VarNode:
+    """Variable reference used inside an expression."""
+
+    name: str
+    line: int
+
+
+@dataclass(frozen=True)
+class BinExprNode:
+    """Binary arithmetic expression: <left> <op> <right> (ADD, SUB, MUL, DIV)."""
+
+    operation: str
+    left: "Expression"
+    right: "Expression"
+    line: int
+
+
+@dataclass(frozen=True)
+class ExprAssignNode:
+    """Expression assignment node: <var> = <expression>."""
+
+    variable: str
+    expression: "Expression"
+    line: int
+
+
+@dataclass(frozen=True)
 class BinaryOpNode:
     """Two-variable arithmetic node: اجمع/اطرح <var1> <var2>."""
 
@@ -47,7 +82,12 @@ class EndNode:
     line: int
 
 
-ASTNode = Union[DeclareNode, AssignNode, BinaryOpNode, PrintNode, EndNode]
+# Any node that can appear on the right-hand side of an assignment.
+Expression = Union[NumberNode, VarNode, BinExprNode]
+
+ASTNode = Union[
+    DeclareNode, AssignNode, ExprAssignNode, BinExprNode, PrintNode, EndNode
+]
 
 
 @dataclass

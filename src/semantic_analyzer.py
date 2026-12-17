@@ -6,11 +6,16 @@ from typing import List, Optional
 from src.ast_nodes import (
     ASTNode,
     AssignNode,
+    BinExprNode,
     BinaryOpNode,
     DeclareNode,
     EndNode,
+    Expression,
+    ExprAssignNode,
+    NumberNode,
     PrintNode,
     Program,
+    VarNode,
 )
 from src.errors import SemanticError
 from src.symbol_table import SymbolTable
@@ -89,6 +94,19 @@ class SemanticAnalyzer:
                 table.mark_initialized(stmt.variable)
             return
 
+        if isinstance(stmt, ExprAssignNode):
+            if not table.is_declared(stmt.variable):
+                errors.append(
+                    SemanticError(
+                        f"Semantic Error: Variable {stmt.variable} is not declared.",
+                        line=stmt.line,
+                    )
+                )
+            else:
+                table.mark_initialized(stmt.variable)
+            self._check_expression(stmt.expression, stmt.line, table, errors)
+            return
+
         if isinstance(stmt, BinaryOpNode):
             operands = [stmt.left] if stmt.left == stmt.right else [stmt.left, stmt.right]
             for name in operands:
@@ -100,6 +118,25 @@ class SemanticAnalyzer:
             return
 
         if isinstance(stmt, EndNode):
+            return
+
+    @classmethod
+    def _check_expression(
+        cls,
+        expr: Expression,
+        line: int,
+        table: SymbolTable,
+        errors: List[SemanticError],
+    ) -> None:
+        """Verify every variable read inside an expression is usable."""
+        if isinstance(expr, NumberNode):
+            return
+        if isinstance(expr, VarNode):
+            cls._check_readable(expr.name, line, table, errors)
+            return
+        if isinstance(expr, BinExprNode):
+            cls._check_expression(expr.left, line, table, errors)
+            cls._check_expression(expr.right, line, table, errors)
             return
 
     @staticmethod

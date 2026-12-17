@@ -26,12 +26,18 @@ BANNER = """
 
 COMMANDS_HELP = """
 Supported Arabic Commands:
-  عرف <var>           Declare a variable           (e.g., عرف س)
-  <var> = <int>       Assign an integer value      (e.g., س = 10)
-  اجمع <var1> <var2>  Add: var1 = var1 + var2      (e.g., اجمع س ص)
-  اطرح <var1> <var2>  Subtract: var1 = var1 - var2 (e.g., اطرح س ص)
-  اطبع <var>          Print variable value         (e.g., اطبع س)
-  انتهى               End program execution        (e.g., انتهى)
+  عرف <var>            Declare a variable          (e.g., عرف س)
+  <var> = <expr>       Assign an expression        (e.g., س = (ص + 3) * 2)
+  اجمع <var1> <var2>   Add: var1 = var1 + var2     (e.g., اجمع س ص)
+  اطرح <var1> <var2>   Subtract: var1 - var2       (e.g., اطرح س ص)
+  اطبع <var>           Print variable value        (e.g., اطبع س)
+  انتهى                End program execution       (e.g., انتهى)
+
+Expressions:
+  Operators : +  -  *  /          (* and / bind tighter than + and -)
+  Grouping  : ( )                 (e.g., س = (ص + 3) * 2)
+  Operands  : numbers and declared variables, including س = ص
+  Division  : integer division, truncated toward zero
 """.strip("\n")
 
 SAMPLE_PROGRAM = """عرف س
@@ -39,6 +45,8 @@ SAMPLE_PROGRAM = """عرف س
 س = 10
 ص = 20
 اجمع س ص
+اطبع س
+س = (ص + 3) * 2
 اطبع س
 انتهى"""
 
