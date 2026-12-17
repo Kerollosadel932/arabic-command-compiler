@@ -119,6 +119,15 @@ Optional flags:
 
 ---
 
+### Web interface
+
+```powershell
+py src/web.py
+```
+
+Then open http://127.0.0.1:8000 (syntax highlighting, correct Arabic rendering).
+
+
 ## 7. How to Execute a Source File
 
 Running a UTF-8 `.txt` file is the most reliable workflow across all Windows consoles:
@@ -209,8 +218,11 @@ Run the complete `unittest` suite using Python 3.12:
 
 - **Recommended Terminals (Full Native Arabic Support):**
   - **Windows Terminal** (`wt.exe`)
-  - **VS Code Integrated Terminal**
-  Both terminals natively render logical UTF-8 Arabic connected and right-to-left without needing external shaping libraries.
+  Arabic support differs between terminals and versions. If letters appear disconnected or reversed (common in the VS Code integrated terminal and classic conhost), install the optional packages and pass `--legacy-bidi`:
+    ```powershell
+    python -m pip install arabic-reshaper python-bidi
+    python src/main.py examples/valid_program.txt --legacy-bidi
+    ```
 - **Classic Windows PowerShell 5.1 (`conhost.exe`):**
   - Classic `conhost.exe` does not perform native Unicode BiDi reordering or Arabic glyph joining on console cells (`Consolas` font).
   - **Compiler behavior remains 100% accurate:** keyboard input and UTF-8 `.txt` files pass exact logical Arabic to the Lexer and produce correct execution output (`30`).

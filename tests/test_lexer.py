@@ -87,5 +87,22 @@ class TestLexer(unittest.TestCase):
         self.assertIn("Invalid integer literal '10.5'", res2.errors[0].message)
 
 
+class TestLexerSpellingVariants(unittest.TestCase):
+    def _words(self, source):
+        result = Lexer().tokenize(source)
+        self.assertFalse(result.has_errors, result.errors)
+        return [t.lexeme for t in result.tokens if t.lexeme not in ("", "\\n")]
+
+    def test_harakat_tatweel_and_direction_marks_are_ignored(self):
+        self.assertEqual(self._words("\u200fعـرّف مَجموع\u200f"), ["عرف", "مجموع"])
+
+    def test_common_keyword_spellings(self):
+        self.assertEqual(self._words("إطبع أ"), ["اطبع", "أ"])
+        self.assertEqual(self._words("انتهي"), ["انتهى"])
+
+    def test_too_long_number_is_a_lexical_error(self):
+        self.assertTrue(Lexer().tokenize("س = " + "9" * 5000).has_errors)
+
+
 if __name__ == "__main__":
     unittest.main()

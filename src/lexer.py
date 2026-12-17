@@ -31,6 +31,20 @@ KEYWORDS: Dict[str, TokenType] = {
     "انتهى": TokenType.KEYWORD_END,
 }
 
+# Accept common hamza / ya spellings of commands (variable names are not folded).
+_KEYWORD_ALIASES: Dict[str, str] = {
+    "أجمع": "اجمع", "إجمع": "اجمع",
+    "أطرح": "اطرح", "إطرح": "اطرح",
+    "أطبع": "اطبع", "إطبع": "اطبع",
+    "انتهي": "انتهى", "إنتهى": "انتهى", "إنتهي": "انتهى",
+}
+
+# Invisible direction marks that often come with text copied from Word or the web.
+_BIDI_MARKS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+# Harakat and tatweel: they change how a word looks, not which word it is.
+_DECORATIONS = frozenset(chr(c) for c in range(0x064B, 0x0660)) | {"\u0670", "\u0640"}
+_STRIP_TABLE = {ord(c): None for c in _BIDI_MARKS | _DECORATIONS}
+
 _DIGIT_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
@@ -79,8 +93,8 @@ def _is_identifier_part(ch: str) -> bool:
 
 
 def _canonical_word(word: str) -> str:
-    """Normalize Arabic Presentation Forms to canonical Unicode letters."""
-    return unicodedata.normalize("NFKC", word)
+    """Normalize presentation forms and remove harakat, tatweel and direction marks."""
+    return unicodedata.normalize("NFKC", word).translate(_STRIP_TABLE)
 
 
 class Lexer:
@@ -117,7 +131,7 @@ class Lexer:
         while pos < length:
             ch = raw_line[pos]
 
-            if ch.isspace():
+            if ch.isspace() or ch in _BIDI_MARKS:
                 pos += 1
                 continue
 
@@ -172,16 +186,41 @@ class Lexer:
 
                 lexeme = raw_line[start:pos]
                 normalized = lexeme.translate(_DIGIT_TRANSLATION)
+                try:
+                    value = int(normalized)
+                except ValueError:  # Python limits the length of integer strings
+                    errors.append(
+                        LexicalError(
+                            "Lexical Error: Integer literal is too long",
+                            line=line_num,
+                            column=col,
+                        )
+                    )
+                    continue
                 raw_tokens.append(
-                    Token(TokenType.NUMBER, lexeme, line_num, col, value=int(normalized))
+                    Token(TokenType.NUMBER, lexeme, line_num, col, value=value)
                 )
                 continue
 
             if _is_identifier_start(ch):
                 start = pos
-                while pos < length and _is_identifier_part(raw_line[pos]):
+                while pos < length and (
+                    _is_identifier_part(raw_line[pos])
+                    or raw_line[pos] in _DECORATIONS
+                    or raw_line[pos] in _BIDI_MARKS
+                ):
                     pos += 1
                 word = _canonical_word(raw_line[start:pos])
+                if not word:  # e.g. a tatweel on its own
+                    errors.append(
+                        LexicalError(
+                            f"Lexical Error: Invalid token '{raw_line[start:pos]}'",
+                            line=line_num,
+                            column=col,
+                        )
+                    )
+                    continue
+                word = _KEYWORD_ALIASES.get(word, word)
                 token_type = KEYWORDS.get(word, TokenType.IDENTIFIER)
                 raw_tokens.append(Token(token_type, word, line_num, col))
                 continue

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مترجم الأوامر العربية</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap">
+<style>
+:root{--bg:#eef2f4;--panel:#fff;--ink:#17303a;--kw:#0b6e75;--var:#7a3e9d;--num:#a85400;--note:#6b7f86;--bad:#c62828}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
+h1{font-size:1.5rem;margin:0 0 16px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+section{min-width:0}
+.editor{position:relative;height:420px;background:var(--panel);border:1px solid #c5d2d7}
+.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:16px;border:0;font:18px/2 "IBM Plex Sans Arabic",Tahoma,sans-serif;white-space:pre;overflow:auto;direction:rtl;text-align:right}
+.editor textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none}
+.line{display:block;min-height:2em}.line.err{background:#fde3e3}
+.kw{color:var(--kw);font-weight:600}.var{color:var(--var)}.num{color:var(--num)}.note{color:var(--note)}
+button{font:inherit;padding:6px 14px;border:1px solid var(--kw);background:var(--panel);color:var(--kw);cursor:pointer}
+button.main,button[aria-pressed="true"]{background:var(--kw);color:var(--panel)}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10191d;--panel:#18252b;--ink:#e3eef1;--kw:#5ccbd3;--var:#d3a6ee;--num:#ffb76b;--note:#8fa3aa;--bad:#ff8a80}
+:root[data-theme="dark"] .line.err{background:#55252a}
+.line.now{background:rgba(255,196,0,.3)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;min-height:2.4em}
+.bar select,.bar label{font:inherit;padding:6px 10px;border:1px solid var(--kw);background:var(--panel);color:var(--ink);cursor:pointer}
+#view ul{margin:0;padding-inline-start:22px;border-inline-start:1px solid var(--note);list-style:"— "}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#run{margin-top:8px}
+#status{min-height:1.6em;margin:0 0 8px}#status.bad{color:var(--bad)}
+#view{margin:0;padding:16px;height:348px;overflow:auto;background:var(--panel);border:1px solid #c5d2d7;font:16px/1.9 Consolas,"IBM Plex Sans Arabic",monospace}
+#view div{unicode-bidi:plaintext;text-align:right;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>مترجم الأوامر العربية</h1>
+<div class="bar">
+<select id="examples" aria-label="أمثلة جاهزة"></select>
+<label>فتح ملف<input id="open" type="file" accept=".txt" hidden></label>
+<button id="save">حفظ</button>
+<button id="theme">الوضع الليلي / النهاري</button>
+</div>
+<main>
+<section>
+<div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="code" spellcheck="false" wrap="off" aria-label="كود البرنامج">عرف س
+عرف ص
+س = 10
+ص = 20
+اجمع س ص
+اطبع س
+انتهى</textarea></div>
+<div class="bar" id="hints"></div>
+<button id="run" class="main">تشغيل (Ctrl+Enter)</button>
+<button id="step">الخطوة التالية</button>
+</section>
+<section>
+<p id="status" role="status">اكتب البرنامج واضغط تشغيل.</p>
+<nav id="tabs"></nav>
+<div id="view"></div>
+</section>
+</main>
+<script>
+const keywords = new Set(__KEYWORDS__);
+const $ = id => document.getElementById(id);
+const code = $("code"), paint = $("paint");
+const names = {output:"الناتج",tokens:"Tokens",ast:"AST",ir:"Intermediate Code",symbols:"Symbol Table",steps:"خطوة بخطوة",errors:"الأخطاء"};
+let data = {}, tab = "output", badLines = new Set(), at = -1, ran = false;
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const clean = w => w.replace(/[\u064B-\u065F\u0670\u0640\u061C\u200E\u200F]/g,"");
+
+function colour(line){
+  return line.split(/(#.*|[\p{L}\p{M}\p{N}_\u200E\u200F]+)/u).map((part,i) => {
+    if (i % 2 === 0) return esc(part);
+    const kind = part[0] === "#" ? "note" : /^\p{N}/u.test(part) ? "num" : keywords.has(clean(part)) ? "kw" : "var";
+    return `<span class="${kind}">${esc(part)}</span>`;
+  }).join("");
+}
+function draw(){
+  paint.innerHTML = code.value.split("\n").map((l,i) =>
+    `<span class="line${badLines.has(i+1) ? " err" : ""}${data.steps?.[at]?.line === i+1 ? " now" : ""}">${colour(l)}</span>`).join("");
+  sync();
+}
+function sync(){ paint.scrollTop = code.scrollTop; paint.scrollLeft = code.scrollLeft; }
+function show(){
+  for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.dataset.tab === tab);
+  let rows = data[tab] || [];
+  if (tab === "steps"){
+    const s = rows[at];
+    rows = s ? [`الخطوة ${at+1} من ${rows.length} (سطر ${s.line})`, ...s.vars, `الناتج: ${s.output.join("، ") || "لا يوجد بعد"}`] : ["اضغط «الخطوة التالية»."];
+  }
+  if (tab === "ast" && rows.length){
+    const node = (text, kids) => {
+      const li = document.createElement("li"); li.textContent = text;
+      if (kids){ const ul = document.createElement("ul"); ul.append(...kids); li.append(ul); }
+      return li;
+    };
+    const root = document.createElement("ul");
+    root.append(node("Program", rows.map(n => node(n.type, Object.entries(n.fields).map(([k,v]) => node(`${k}: ${v}`))))));
+    root.dir = "ltr";
+    $("view").replaceChildren(root);
+    return;
+  }
+  $("view").replaceChildren(...(rows.length ? rows : ["لا يوجد شيء هنا."]).map(r => {
+    const d = document.createElement("div");
+    d.textContent = r.text ?? r;
+    return d;
+  }));
+}
+async function run(){
+  at = -1; ran = false;
+  try {
+    data = await (await fetch("/run", {method:"POST", body:code.value})).json();
+  } catch {
+    $("status").textContent = "تعذر الاتصال. تأكد أن web.py ما زال يعمل.";
+    return;
+  }
+  badLines = new Set(data.errors.map(e => e.line));
+  $("status").textContent = data.ok ? "تم التنفيذ بنجاح." : `فشل في مرحلة ${data.phase}`;
+  $("status").className = data.ok ? "" : "bad";
+  tab = data.ok ? "output" : "errors";
+  ran = true; draw(); show();
+}
+for (const [key,label] of Object.entries(names)){
+  const b = document.createElement("button");
+  b.textContent = label; b.dataset.tab = key;
+  b.onclick = () => { tab = key; show(); };
+  $("tabs").append(b);
+}
+function changed(){ badLines.clear(); data = {}; at = -1; ran = false; $("status").textContent = "اضغط تشغيل."; $("status").className = ""; draw(); show(); hint(); }
+function load(text){ code.value = text.replace(/\r/g,""); changed(); }
+const commands = ["عرف","اجمع","اطرح","اطبع","انتهى"];
+function hint(){
+  const word = code.value.slice(0, code.selectionStart).match(/(?:^|\n)[ \t]*([^\s=#]+)$/)?.[1];
+  const found = word ? commands.filter(c => c.startsWith(word) && c !== word) : [];
+  $("hints").replaceChildren(...found.map(c => {
+    const b = document.createElement("button");
+    b.textContent = c; b.onclick = () => complete(c, word);
+    return b;
+  }));
+}
+function complete(command, word){
+  code.setRangeText(command + " ", code.selectionStart - word.length, code.selectionStart, "end");
+  code.focus(); changed();
+}
+const examples = {
+  "برنامج صحيح (جمع)":"عرف س\nعرف ص\nس = 10\nص = 20\nاجمع س ص\nاطبع س\nانتهى",
+  "برنامج صحيح (طرح)":"عرف س\nعرف ص\nس = 50\nص = 8\nاطرح س ص\nاطبع س\nانتهى",
+  "خطأ: أمر غير معروف":"اقسم س ص",
+  "خطأ: صيغة":"عرف س\nاجمع س",
+  "خطأ: متغير غير معرف":"اطبع ع",
+  "خطأ: بدون قيمة":"عرف س\nاطبع س"
+};
+$("examples").add(new Option("أمثلة جاهزة", ""));
+for (const name in examples) $("examples").add(new Option(name, name));
+$("examples").onchange = e => { if (e.target.value) load(examples[e.target.value]); e.target.value = ""; };
+$("open").onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text()); e.target.value = ""; };
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([code.value], {type:"text/plain;charset=utf-8"}));
+  a.download = "program.txt"; a.click();
+};
+function theme(dark){ document.documentElement.dataset.theme = dark ? "dark" : "light"; }
+theme(matchMedia("(prefers-color-scheme: dark)").matches);
+$("theme").onclick = () => theme(document.documentElement.dataset.theme !== "dark");
+$("step").onclick = async () => {
+  if (!ran) await run();
+  if (!data.ok) return;
+  at = (at + 1) % data.steps.length; tab = "steps"; draw(); show();
+};
+code.oninput = changed;
+code.onscroll = sync;
+code.onkeydown = e => {
+  if (e.ctrlKey && e.key === "Enter") run();
+  const first = $("hints").firstChild;
+  if (e.key === "Tab" && !e.shiftKey && first){ e.preventDefault(); first.click(); }
+};
+$("run").onclick = run;
+draw(); show();
+</script>
+</body>
+</html>

@@ -11,7 +11,11 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.compiler import ArabicCommandCompiler
-from src.display import format_compilation_report, print_terminal
+from src.display import (
+    LEGACY_BIDI_AVAILABLE,
+    format_compilation_report,
+    print_terminal,
+)
 
 BANNER = """
 ================================================================
@@ -211,6 +215,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     configure_utf8_io()
     args = build_arg_parser().parse_args(argv)
     compiler = ArabicCommandCompiler()
+
+    if args.legacy_bidi and not LEGACY_BIDI_AVAILABLE:
+        print(
+            "Warning: --legacy-bidi needs extra packages. Run: "
+            "python -m pip install arabic-reshaper python-bidi",
+            file=sys.stderr,
+        )
 
     if args.file:
         print_terminal(BANNER, legacy_bidi=args.legacy_bidi)
