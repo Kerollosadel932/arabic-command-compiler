@@ -157,7 +157,7 @@ Launch interactive console mode:
 Optional flags:
 - `--tokens`: Print lexical tokens when running a file.
 - `--require-end`: Require every program to contain `انتهى`.
-- `--legacy-bidi`: Optional opt-in shaping/BiDi formatting for legacy non-BiDi consoles (requires optional `arabic-reshaper` and `python-bidi`).
+- `--legacy-bidi` / `--no-legacy-bidi`: Arabic shaping and BiDi formatting for the console. On by default when `arabic-reshaper` and `python-bidi` are installed; pass `--no-legacy-bidi` in a terminal that already renders Arabic.
 
 ---
 

@@ -229,8 +229,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--legacy-bidi",
+        dest="legacy_bidi",
         action="store_true",
-        help="Optional opt-in Arabic shaping/BiDi for legacy non-BiDi consoles.",
+        default=None,
+        help="Arabic shaping/BiDi for terminals without Arabic support (on by default).",
+    )
+    parser.add_argument(
+        "--no-legacy-bidi",
+        dest="legacy_bidi",
+        action="store_false",
+        help="Disable shaping/BiDi in a terminal that already renders Arabic correctly.",
     )
     return parser
 
@@ -241,27 +249,31 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     compiler = ArabicCommandCompiler()
 
-    if args.legacy_bidi and not LEGACY_BIDI_AVAILABLE:
+    # Shaping is on unless the caller turns it off, so the Arabic output reads
+    # correctly in a plain Windows console with no extra flags.
+    legacy_bidi = True if args.legacy_bidi is None else args.legacy_bidi
+    if legacy_bidi and not LEGACY_BIDI_AVAILABLE:
         print(
-            "Warning: --legacy-bidi needs extra packages. Run: "
+            "Note: Arabic shaping needs two optional packages. Run: "
             "python -m pip install arabic-reshaper python-bidi",
             file=sys.stderr,
         )
+        legacy_bidi = False
 
     if args.file:
-        print_terminal(BANNER, legacy_bidi=args.legacy_bidi)
+        print_terminal(BANNER, legacy_bidi=legacy_bidi)
         return compile_file(
             args.file,
             compiler,
             show_tokens=args.tokens,
             require_end=args.require_end,
-            legacy_bidi=args.legacy_bidi,
+            legacy_bidi=legacy_bidi,
         )
 
     run_interactive(
         compiler,
         require_end=args.require_end,
-        legacy_bidi=args.legacy_bidi,
+        legacy_bidi=legacy_bidi,
     )
     return 0
 
